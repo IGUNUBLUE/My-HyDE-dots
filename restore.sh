@@ -162,6 +162,7 @@ fi
 
 [[ ! -f "$HOME/.local/bin/my-hyde-network" ]] || chmod 0755 "$HOME/.local/bin/my-hyde-network"
 [[ -f "$HOME/.local/bin/hyde-brightness-panel" ]] && chmod 0755 "$HOME/.local/bin/hyde-brightness-panel"
+[[ -f "$HOME/.local/bin/my-hyde-gpuinfo" ]] && chmod 0755 "$HOME/.local/bin/my-hyde-gpuinfo"
 # Restoring TOML alone can leave exported launcher settings pointing at a
 # removed style until HyDE regenerates its derived configuration.
 if [[ -f "$backup/.config/hyde/config.toml" && -f "$HOME/.config/hyde/config.toml" ]]; then

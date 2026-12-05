@@ -260,6 +260,9 @@ done
 
 PYTHONPYCACHEPREFIX="$pycache_dir" python -m py_compile "$repo_dir/dotfiles/.local/bin/hyde-brightness-panel"
 python "$repo_dir/dotfiles/.local/bin/hyde-brightness-panel" --status | python -m json.tool >/dev/null
+PYTHONPYCACHEPREFIX="$pycache_dir" python -m py_compile "$repo_dir/dotfiles/.local/bin/my-hyde-gpuinfo"
+[[ -x "$repo_dir/dotfiles/.local/bin/my-hyde-gpuinfo" ]]
+grep -Fq '"exec": "$HOME/.local/bin/my-hyde-gpuinfo"' "$repo_dir/dotfiles/.config/waybar/layouts/my-hyde.jsonc"
 
 waybar_layout="$repo_dir/dotfiles/.config/waybar/layouts/my-hyde.jsonc"
 waybar_style="$repo_dir/dotfiles/.config/waybar/user-style.css"

@@ -44,12 +44,20 @@ window#waybar.top #pill * {
     min-height: 0;
 }
 
-/* Consistent compact rhythm without shrinking click targets too far. */
+/* Compact rhythm between modules (about 10 px at 13 px font, down from
+   about 15 px) without shrinking click targets: only margins change. */
 window#waybar.top #pill label.module,
 window#waybar.top #pill button,
 window#waybar.top #pill box.module {
-    margin-left: 0.38em;
-    margin-right: 0.38em;
+    margin-left: 0.2em;
+    margin-right: 0.2em;
+}
+
+/* Custom modules wrap their label in box.module since Waybar #5340; drop the
+   inner label margin so they are spaced like the native modules. */
+window#waybar.top #pill box.module label.text-button {
+    margin-left: 0;
+    margin-right: 0;
 }
 
 window#waybar.top #pill button {
@@ -103,6 +111,15 @@ window#waybar.top #pill #workspaces button.active:focus {
 }
 
 #battery.critical:not(.charging) {
+    color: @wb-crit-fg;
+}
+
+/* Root filesystem: neutral below 80 % used, warning to 89 %, critical from 90 %. */
+#disk.warning {
+    color: @wb-warn-fg;
+}
+
+#disk.critical {
     color: @wb-crit-fg;
 }
 

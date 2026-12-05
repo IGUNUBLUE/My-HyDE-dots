@@ -19,7 +19,7 @@
     ],
     "group/pill#sensors": {
         "orientation": "inherit",
-        "modules": ["cpu", "memory", "custom/cpuinfo", "custom/gpuinfo"]
+        "modules": ["cpu", "memory", "disk", "custom/cpuinfo", "custom/gpuinfo"]
     },
     "group/pill#clock": {
         "orientation": "inherit",
@@ -191,5 +191,25 @@
         "format-plugged": "  {capacity}%",
         "format-alt": "{time}  {icon}",
         "format-icons": ["󰂎", "󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"]
-      }
+      },
+
+    // Full copy of the shared custom/gpuinfo definition taken on 2026-12-05.
+    // Only change: exec runs my-hyde-gpuinfo, which rounds the two-decimal
+    // NVIDIA temperature (58.28°C -> 58°C). Re-sync if upstream changes it.
+    "custom/gpuinfo": {
+        "exec": "$HOME/.local/bin/my-hyde-gpuinfo",
+        "return-type": "json",
+        "format": "{0}",
+        "rotate": 0,
+        "interval": 5,
+        "tooltip": true,
+        "max-length": 1000,
+        "on-click": "hyde-shell gpuinfo --toggle",
+        "menu": "on-click-right",
+        "menu-file": "${HYDE_WAYBAR_MENU_DIR:-$XDG_DATA_HOME/waybar/menus}/gpuinfo.xml",
+        "menu-actions": {
+            "toggle": "hyde-shell gpuinfo --toggle",
+            "reset": "hyde-shell gpuinfo --reset"
+        }
+    }
 }

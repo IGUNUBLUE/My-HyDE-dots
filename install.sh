@@ -607,12 +607,14 @@ step_config() {
     install_dot "$repo_dir/dotfiles/.config/environment.d/90-cursor-theme.conf" "$HOME/.config/environment.d/90-cursor-theme.conf"
     install_dot "$repo_dir/dotfiles/.config/hypr/hypridle.conf" "$HOME/.config/hypr/hypridle.conf"
     install_dot "$repo_dir/dotfiles/.config/waybar/modules/brightness-panel.jsonc" "$HOME/.config/waybar/modules/brightness-panel.jsonc"
+    install_dot "$repo_dir/dotfiles/.config/waybar/modules/disk.jsonc" "$HOME/.config/waybar/modules/disk.jsonc"
     install_dot "$repo_dir/dotfiles/.config/waybar/user-style.css" "$HOME/.config/waybar/user-style.css"
     install_dot "$repo_dir/dotfiles/.config/swaync/user-style.css" "$HOME/.config/swaync/user-style.css"
     install_dot "$repo_dir/dotfiles/.config/wlogout/style_1.css" "$HOME/.config/wlogout/style_1.css"
     install_dot "$repo_dir/dotfiles/.config/kitty/kitty.conf" "$HOME/.config/kitty/kitty.conf"
     install_dot "$repo_dir/dotfiles/.config/zsh/user.zsh" "$HOME/.config/zsh/user.zsh"
     install_dot "$repo_dir/dotfiles/.local/bin/hyde-brightness-panel" "$HOME/.local/bin/hyde-brightness-panel" 0755
+    install_dot "$repo_dir/dotfiles/.local/bin/my-hyde-gpuinfo" "$HOME/.local/bin/my-hyde-gpuinfo" 0755
     install_dot "$repo_dir/dotfiles/.config/hyde/wallbash/always/rofi-frosted.dcol" "$HOME/.config/hyde/wallbash/always/rofi-frosted.dcol"
     install_dot "$repo_dir/dotfiles/.config/hyde/wallbash/always/btop.dcol" "$HOME/.config/hyde/wallbash/always/btop.dcol"
     install_dot "$repo_dir/dotfiles/.config/hyde/wallbash/always/dunst.dcol" "$HOME/.config/hyde/wallbash/always/dunst.dcol"

@@ -1,0 +1,20 @@
+{
+    // Root filesystem capacity. HyDE ships no disk module, so this uses
+    // Waybar's native `disk` module (no script, no extra package).
+    // States follow percentage_used: warning from 80 %, critical from 90 %.
+    // Click toggles between used percentage and free space.
+    "disk": {
+        "interval": 60,
+        "paths": ["/"],
+        "states": {
+            "warning": 80,
+            "critical": 90
+        },
+        "format": "󰋊  {percentage_used}%",
+        "format-alt": "󰋊  {free}",
+        "rotate": 0,
+        "max-length": 12,
+        "tooltip": true,
+        "tooltip-format": "󰋊 Disk usage ({path}): {percentage_used}%\n Used: {used} / {total}\n󰍛 Free: {free} ({percentage_free}%)"
+    }
+}

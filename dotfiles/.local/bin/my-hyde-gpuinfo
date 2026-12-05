@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""Run HyDE's gpuinfo and show whole-degree temperatures.
+
+NVIDIA driver 620 reports `temperature.gpu` with two decimals (58.28) and
+HyDE's gpuinfo.sh prints it unchanged. This wrapper rounds every `NN.NN°C`
+in the Waybar status JSON. Other arguments (--toggle, --reset, ...) pass
+through to HyDE untouched.
+"""
+
+import re
+import subprocess
+import sys
+
+TEMPERATURE = re.compile(r"(-?\d+\.\d+)(?=°C)")
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    result = subprocess.run(["hyde-shell", "gpuinfo", *args], capture_output=True, text=True)
+    sys.stderr.write(result.stderr)
+    output = result.stdout
+    if not args:
+        output = TEMPERATURE.sub(lambda match: str(round(float(match.group(1)))), output)
+    sys.stdout.write(output)
+    return result.returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())
