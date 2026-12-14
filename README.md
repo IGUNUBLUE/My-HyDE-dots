@@ -338,6 +338,20 @@ the watcher and cursor environment alone.
 
 ## Tests
 
+Run `./tools/setup-privacy.sh` once per development clone on Linux x86_64 or
+aarch64. It checks the SHA-256 of Gitleaks 8.30.1, stores the binary in Git's
+private directory and sets the local `core.hooksPath` to `.githooks`. Review
+changes to that directory before pulling from an unfamiliar source. To disable
+the hook, run `git config --local --unset core.hooksPath`. Desktop installation
+does not install development tools.
+
+The pre-commit hook checks staged files for private paths, network details,
+credential files and hardware identifiers, then scans the staged diff with
+Gitleaks. Run `git hook run pre-commit` to check manually. The privacy checks
+report locations and categories without printing matched lines. GitHub Actions
+also scans the checked-out tree and its Git history for secrets on pushes and
+pull requests. CI runs after publication. Revoke any exposed credential promptly.
+
 `./check.sh` runs the static and sandboxed suites:
 
 - `tests/lifecycle.py` — runs the real install/restore commands in an isolated

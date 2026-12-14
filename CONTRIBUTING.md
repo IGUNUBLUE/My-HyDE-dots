@@ -77,6 +77,10 @@ If your change encodes a durable decision or mitigates an incident, add an entry
 
 `.github/workflows/codacy.yml` runs Bandit (Python security) and ShellCheck (shell safety) on pushes to `main` and on pull requests, and uploads the results to GitHub code scanning. It is deliberately scoped to those two tools; `.codacy.yaml` records why.
 
+Run `./tools/setup-privacy.sh` after cloning to enable the staged privacy checks.
+`.github/workflows/privacy.yml` scans history with Gitleaks and runs the privacy
+rules and their tests on every push and pull request. Keep test values synthetic.
+
 CI does **not** run `./check.sh`. You have to run it yourself.
 
 ## Code of conduct

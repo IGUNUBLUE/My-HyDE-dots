@@ -7,6 +7,8 @@ cursor_build_dir=$(mktemp -d)
 trap 'rm -rf -- "$pycache_dir" "$cursor_build_dir"' EXIT
 [[ -s "$repo_dir/AGENTS.md" ]] || { printf 'AGENTS.md is missing or empty.\n' >&2; exit 1; }
 [[ -s "$repo_dir/memory/index.md" ]] || { printf 'Repository memory index is missing or empty.\n' >&2; exit 1; }
+python3 "$repo_dir/tools/privacy.py"
+python3 -B "$repo_dir/tests/privacy.py"
 bash -n "$repo_dir/install.sh" "$repo_dir/restore.sh" "$repo_dir/update-snapshot.sh" "$repo_dir/check.sh" "$repo_dir/tools/network.sh" "$repo_dir/dotfiles/.local/bin/my-hyde-network"
 python - "$repo_dir/dotfiles/.config/satty/config.toml" <<'PY'
 import sys
@@ -593,20 +595,5 @@ while IFS= read -r memory_file; do
         exit 1
     }
 done < <(find "$repo_dir/memory" -mindepth 2 -type f -name '*.md' -print)
-
-if rg -n -i '(BEGIN [A-Z ]*PRIVATE KEY|github_pat_|ghp_|api[_-]?key[[:space:]]*=|password[[:space:]]*=|token[[:space:]]*=)' "$repo_dir" --glob '!check.sh'; then
-    printf 'Potential secret found. Refusing validation.\n' >&2
-    exit 1
-fi
-
-if rg -n '/home/[A-Za-z0-9._-]+' "$repo_dir" --glob '!check.sh' | rg -v linuxbrew; then
-    printf 'Literal home path found; use @HOME@ or $HOME instead. Refusing validation.\n' >&2
-    exit 1
-fi
-
-if rg -n 'desc\s*[:=]' "$repo_dir/dotfiles/.config/hypr/" || rg -n -- '--model' "$repo_dir/dotfiles/"; then
-    printf 'Hardware identifier found (monitor desc/DDC model); use generic detection. Refusing validation.\n' >&2
-    exit 1
-fi
 
 printf 'All checks passed.\n'

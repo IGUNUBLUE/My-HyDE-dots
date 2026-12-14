@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+scanner=$(git rev-parse --git-common-dir)/privacy/gitleaks
+if [[ ! -x $scanner ]]; then
+    echo 'Missing Gitleaks. Run ./tools/setup-privacy.sh.' >&2
+    exit 1
+fi
+python3 tools/privacy.py --staged
+exec "$scanner" git --staged --redact=100 --no-banner .

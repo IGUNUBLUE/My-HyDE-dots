@@ -1,0 +1,26 @@
+name: Repository privacy
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  privacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install verified Gitleaks
+        run: ./tools/setup-privacy.sh
+      - name: Scan current files
+        run: .git/privacy/gitleaks dir --redact=100 --no-banner .
+      - name: Scan commit history
+        run: .git/privacy/gitleaks git --log-opts=HEAD --redact=100 --no-banner .
+      - name: Check files and exercise privacy rules
+        run: |
+          python3 tools/privacy.py
+          python3 -B tests/privacy.py
+          ./tests/privacy-hook.sh

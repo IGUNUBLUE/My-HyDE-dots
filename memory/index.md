@@ -4,6 +4,7 @@ Read active and monitoring entries relevant to a component before modifying it.
 
 | Status | Scope | Memory | Summary |
 | --- | --- | --- | --- |
+| active | Git, CI, privacy | [Publication checks](decisions/2026-12-14-privacy-checks.md) | Scan staged content before publication and avoid echoing matches. |
 | active | Swaync, backlight, Waybar | [Panel geometry and backlight](decisions/2026-12-14-panel-geometry.md) | Keep the temporary Swaync configuration private and check mixed-scale bar height at reload. |
 | active | LAGC palettes, fonts, cursor rollback | [Palette consistency](decisions/2026-12-14-palette-consistency.md) | Generate matching RGBA and shared settings, validate contrast, and restore the cursor watcher only from recorded state. |
 | active | Clean installation, packages, session, wallpapers, rollback | [Clean installation lifecycle](decisions/2026-11-26-clean-install-lifecycle.md) | Declare Swaync/XSettings services, refuse live application before mutation without Hyprland, keep every theme selectable without Nextcloud, and restore links and offline wallpapers through the recorded backup. |
