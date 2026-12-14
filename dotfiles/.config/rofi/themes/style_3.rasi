@@ -1,0 +1,44 @@
+// Keep HyDE's mode sidebar and geometry. Only refine this launcher preset.
+@import "~/.local/share/rofi/themes/style_3.rasi"
+
+mainbox {
+    children: [ dummybox ];
+}
+listbox {
+    children: [ dummy, inputbar, listview, dummy ];
+    spacing: 0.4em;
+}
+inputbar {
+    enabled: true;
+    children: [ entry, case-indicator ];
+    padding: 0.55em 1.2em;
+    background-color: @main-bg;
+    border-radius: 1.5em;
+}
+entry {
+    background-color: transparent;
+    text-color: @main-fg;
+    placeholder: " Buscar…";
+    placeholder-color: @main-fg;
+    vertical-align: 0.5;
+}
+case-indicator {
+    background-color: transparent;
+    text-color: @main-fg;
+}
+listview {
+    padding: 0.65em;
+    spacing: 0.1em;
+}
+element {
+    padding: 0.4em 0.65em;
+    spacing: 0.8em;
+}
+element-icon {
+    size: 2.6em;
+    vertical-align: 0.5;
+}
+button {
+    horizontal-align: 0.5;
+    vertical-align: 0.5;
+}

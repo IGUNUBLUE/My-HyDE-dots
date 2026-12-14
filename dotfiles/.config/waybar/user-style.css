@@ -64,7 +64,33 @@ window#waybar.top #pill button {
     margin-top: 0;
     margin-bottom: 0;
     border-radius: 8pt;
-    transition: all 150ms ease;
+    transition: background-color 140ms ease-out, color 140ms ease-out;
+}
+
+/* Tabular figures keep the clock and live metrics aligned as digits change. */
+window#waybar.top #pill #clock,
+window#waybar.top #pill #cpu,
+window#waybar.top #pill #memory,
+window#waybar.top #pill #disk,
+window#waybar.top #pill #battery,
+window#waybar.top #pill #pulseaudio,
+window#waybar.top #pill #custom-cpuinfo label,
+window#waybar.top #pill #custom-gpuinfo label {
+    font-feature-settings: "tnum";
+}
+
+/* Reserve two CPU digits. Leave room for 100% and alternate formats to grow. */
+window#waybar.top #pill #cpu {
+    min-width: 46px;
+}
+
+/* Balance the two adjacent glyphs at the folded edge of the theme drawer. */
+window#waybar.top #pill #custom-theme {
+    padding-right: 6px;
+}
+
+window#waybar.top #pill #custom-cliphist {
+    padding-left: 2px;
 }
 
 window#waybar.top #pill button:hover {

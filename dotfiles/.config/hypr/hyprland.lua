@@ -86,7 +86,7 @@ hl.config({
 		border_size = 2,
 		gaps_in = 2,
 		-- Compact uniform air on every edge: the bar keeps its own 3px float
-		-- above the 22px layout, and windows hold a matching rhythm around.
+		-- above the 24px layout, and windows hold a matching rhythm around.
 		gaps_out = 4,
 	},
 	decoration = {
@@ -105,9 +105,9 @@ hl.config({
 		-- Palette-driven depth without a diffuse backdrop.
 		shadow = {
 			enabled = true,
-			range = 22,
+			range = 16,
 			render_power = 3,
-			offset = { 0, 6 },
+			offset = { 0, 4 },
 			color = "rgba(061b2b47)",
 			color_inactive = "rgba(061b2b26)",
 		},
@@ -137,10 +137,19 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("hyprctl switchxkblayout all next"), {
 	description = "[Hardware Controls|Keyboard] switch between Spanish and Latin American layouts",
 })
 
--- Animation timings belong to the selected HyDE preset (SUPER + SHIFT + Y);
--- a global override here would flatten every preset into one speed. Only the
--- border gradient is animated: the theme draws a cyan-to-cobalt 45deg gradient
--- and rotating it slowly is the cheapest premium touch available.
+-- Limit the smaller pop-in and gentler deceleration to HyDE's Fast preset.
+-- The selector can switch to another preset or turn animations off.
+local preset = package.loaded["lua_state.animations"]
+if type(preset) == "table" and preset.key == "fast" then
+	hl.curve("user_settle", { type = "bezier", points = { { 0.18, 0.82 }, { 0.24, 1 } } })
+	hl.curve("user_exit", { type = "bezier", points = { { 0.36, 0 }, { 0.68, 0.42 } } })
+	local scale = hyde.config.anim.duration_scale
+	hl.animation({ leaf = "windowsIn", enabled = true, speed = 3 * scale, bezier = "user_settle", style = "popin 88%" })
+	hl.animation({ leaf = "windowsOut", enabled = true, speed = 2 * scale, bezier = "user_exit", style = "popin 92%" })
+	hl.animation({ leaf = "windowsMove", enabled = true, speed = 3 * scale, bezier = "user_settle" })
+end
+
+-- Keep the slow border gradient independent of window movement.
 hl.curve("user_linear", { type = "bezier", points = { { 1, 1 }, { 1, 1 } } })
 hl.animation({
 	leaf = "borderangle",

@@ -123,3 +123,40 @@
 .widget-mpris .widget-mpris-player .mpris-overlay * {
   color: #ffffff;
 }
+
+/* Align header and DND with the card edges. Keep the stock button hit areas. */
+.control-center .widget-title,
+.control-center .widget-dnd {
+  margin: 6px 12px;
+  padding: 6px 8px;
+}
+.control-center .widget-title > label {
+  font-weight: 600;
+  font-size: 1.35rem;
+}
+.control-center .widget-dnd label {
+  font-size: 1rem;
+}
+.control-center .control-center-list .notification {
+  box-shadow: 0 2px 5px alpha(#000000, 0.14);
+}
+.notification-row .notification-background .notification .notification-default-action .notification-content .text-box .time {
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.notification-row .notification-background .notification .notification-default-action .notification-content .text-box .body {
+  margin-top: 3px;
+}
+.notification-row .notification-background .notification .notification-default-action .notification-content .image {
+  margin-right: 8px;
+}
+.control-center .widget-volume,
+.control-center .widget-backlight,
+.control-center .widget-buttons-grid {
+  margin: 4px 12px;
+  padding: 6px 4px;
+}
+.control-center .widget-buttons-grid flowboxchild > button,
+.control-center .widget-title > button {
+  transition: background-color 140ms ease-out;
+}

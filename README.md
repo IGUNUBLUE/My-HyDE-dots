@@ -10,7 +10,7 @@ Durable operational decisions and incident mitigations live in [`memory/index.md
 
 ## Included
 
-- Hyprland monitor layout, Spanish (Spain) and Latin American keyboard layouts (switch with `Super+Space`), and a fully solid visual layer: opaque windows and surfaces, 8 px squircle corners, palette-driven shadows, a looping border gradient, and WCAG AA state colors defined per theme.
+- Hyprland monitor layout, Spanish (Spain) and Latin American keyboard layouts (switch with `Super+Space`), and a fully solid visual layer: opaque windows and surfaces, 10 px squircle corners, palette-driven shadows, a looping border gradient, and WCAG AA state colors defined per theme.
 - UI font pairing: `Inter` Medium (official `inter-font` package) drives GTK/Qt/documents/menus, while `Atkinson Hyperlegible Next` SemiBold stays on the Waybar, with a sharp LCD fontconfig baseline (`hintslight` + `rgba=rgb` + `lcddefault`). The installer fetches the static Next weights from the upstream `googlefonts` repo for the bar; the packaged classic `ttf-atkinson-hyperlegible` stays as the offline fallback family.
 - User-owned fontconfig baseline at `~/.config/fontconfig/fonts.conf`, installed and snapshotted by this overlay.
 - A reversible `Material Sakura Polished` theme variant with clearer, icon-bearing Qt context menus and moderate spacing, while preserving HyDE's Kvantum/Wallbash pipeline.
@@ -42,7 +42,9 @@ The visual profile is intentionally solid-first because diffuse blur causes eye 
 - Waybar `bar-bg` and islands render at full opacity, Rofi uses an opaque `main-bg`, and the swaync control center and notification popups are forced to `opacity: 1` from `user-style.css`. Kitty keeps `background_opacity 0.97`.
 - Each `waybar.theme` defines per-theme semantic state colors (`wb-ok-fg`, `wb-info-fg`, `wb-warn-fg`, `wb-crit-fg`) chosen to meet WCAG AA (>= 4.5:1) on `main-bg`; the stock Signal Cyan and Cobalt text accents failed that bar on the opposite theme.
 - HyDE's shared layer rules enable blur by default, so the user override explicitly disables it for `rofi`, `notifications`, `waybar` and `logout_dialog`. The Waybar layer keeps its 24 px geometry and the same mixed-scale validation requirement.
-- HyDE owns the animation timings. Choose a preset with `SUPER + SHIFT + Y` and scale every preset from `config.toml` with `[hyprland.anim] duration_scale = 0.9` (`0.9` is 10 % faster).
+- Choose animations with `SUPER + SHIFT + Y`. Only Fast has custom window curves and smaller zoom changes (88% on entry and 92% on exit). These timings follow `[hyprland.anim] duration_scale` in `config.toml`. The window shadow has a 16 px range and a 4 px vertical offset.
+- The personal Rofi `themes/style_3.rasi` imports HyDE's installed layout. It keeps the sidebar and seven results, with a visible search field above the list. Other presets use their own layouts.
+- Waybar requests tabular digits for the clock and metrics. Swaync separates timestamps from titles by weight and size. Kitty uses 12 pt vertical and 14 pt horizontal padding, with the same 14 pt inset for Powerline tabs.
 
 Companion selectors ship with HyDE and are deliberately not tracked here, because they are per-machine state:
 
