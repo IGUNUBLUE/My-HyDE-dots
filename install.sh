@@ -9,6 +9,7 @@ install_log="$state_dir/install-$timestamp.log"
 dry_run=false
 skip_packages=false
 assume_yes=false
+palette_only=false
 qt_menu_only=false
 vscodium_theme_only=false
 rhun_theme_only=false
@@ -22,7 +23,7 @@ only_modules=""
 
 usage() {
     cat <<'EOF'
-Usage: ./install.sh [--dry-run] [--skip-packages] [--yes] [--only a,b] [--qt-menu-only] [--vscodium-theme-only] [--rhun-theme-only] [--t3-theme-only] [--satty-only] [--mime-only] [--network-only] [--herdr-theme-only] [--herdr-app-theme-only]
+Usage: ./install.sh [--dry-run] [--skip-packages] [--yes] [--only a,b] [--palette-only] [--qt-menu-only] [--vscodium-theme-only] [--rhun-theme-only] [--t3-theme-only] [--satty-only] [--mime-only] [--network-only] [--herdr-theme-only] [--herdr-app-theme-only]
 
 Applies this personal overlay after an official HyDE installation.
 Existing target files are backed up under ~/.local/state/my-hyde-dots/backups/.
@@ -32,6 +33,7 @@ Existing target files are backed up under ~/.local/state/my-hyde-dots/backups/.
   --yes                non-interactive: accept defaults, no prompts
   --only a,b           run only these modules: packages,cursor,config,themes,system,apply
                        (system needs sudo: installs the logind lid drop-in)
+  --palette-only       update LAGC colors and Rofi selection without replacing wallpapers
   --qt-menu-only       refresh the Qt menu template and exit
   --vscodium-theme-only  reinstall the VSCodium LAGC themes and exit
   --rhun-theme-only    reinstall the rhun LAGC editor themes and exit
@@ -47,6 +49,7 @@ EOF
 while (($#)); do
     case "$1" in
         --dry-run) dry_run=true ;;
+        --palette-only) palette_only=true; skip_packages=true ;;
         --qt-menu-only) qt_menu_only=true; skip_packages=true ;;
         --vscodium-theme-only) vscodium_theme_only=true; skip_packages=true ;;
         --rhun-theme-only) rhun_theme_only=true; skip_packages=true ;;
@@ -96,7 +99,7 @@ has_module() { [[ $MODULES_CSV == *",$1,"* ]]; }
 sage='#A9C080'; amber='#D4A55C'; terracotta='#D67A6E'; muted='#8B8378'; ink='#E9DFCE'
 
 interactive=false
-if [[ -t 0 && -t 1 ]] && ! $dry_run && ! $assume_yes && ! $qt_menu_only && ! $vscodium_theme_only && ! $rhun_theme_only && ! $t3_theme_only && ! $satty_only && ! $mime_only && ! $network_only && ! $herdr_theme_only && ! $herdr_app_theme_only; then
+if [[ -t 0 && -t 1 ]] && ! $dry_run && ! $assume_yes && ! $palette_only && ! $qt_menu_only && ! $vscodium_theme_only && ! $rhun_theme_only && ! $t3_theme_only && ! $satty_only && ! $mime_only && ! $network_only && ! $herdr_theme_only && ! $herdr_app_theme_only; then
     interactive=true
 fi
 
@@ -593,6 +596,17 @@ install_mime_defaults() {
     rm -f -- "$merged"
 }
 
+backup_cursor_watcher() {
+    local unit=gtk3-cursor-fix.path enabled active
+    enabled=$(systemctl --user is-enabled "$unit" 2>/dev/null || true)
+    active=$(systemctl --user is-active "$unit" 2>/dev/null || true)
+    # Unknown states (including a missing user bus) must not be guessed.
+    case "$enabled" in enabled|disabled|not-found) ;; *) return 0 ;; esac
+    case "$active" in active|inactive|failed) ;; *) return 0 ;; esac
+    mkdir -p "$backup_dir"
+    printf 'enabled=%s\nactive=%s\n' "$enabled" "$active" > "$backup_dir/.cursor-watcher"
+}
+
 step_config() {
     require_config_packages
     require_network_gui
@@ -636,6 +650,9 @@ step_config() {
     # these is a no-op when the agent CLI is not installed.
     run mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/themes" "${CODEX_HOME:-$HOME/.codex}/themes" "${XDG_CONFIG_HOME:-$HOME/.config}/gtk-3.0" "${PI_CODING_AGENT_DIR:-$HOME/.omp/agent}/themes"
     install_dot "$repo_dir/dotfiles/.local/bin/my-hyde-rofi-selection" "$HOME/.local/bin/my-hyde-rofi-selection" 0755
+    if ! $dry_run && has_module apply; then
+        backup_cursor_watcher
+    fi
     install_dot "$repo_dir/dotfiles/.local/bin/gtk3-cursor-fix" "$HOME/.local/bin/gtk3-cursor-fix" 0755
     install_dot "$repo_dir/dotfiles/.config/systemd/user/gtk3-cursor-fix.path" "$HOME/.config/systemd/user/gtk3-cursor-fix.path"
     install_dot "$repo_dir/dotfiles/.config/systemd/user/gtk3-cursor-fix.service" "$HOME/.config/systemd/user/gtk3-cursor-fix.service"
@@ -760,6 +777,7 @@ step_apply() {
 # Early exits and preflight
 # ---------------------------------------------------------------------------
 only_install_count=0
+$palette_only && ((only_install_count += 1))
 $qt_menu_only && ((only_install_count += 1))
 $vscodium_theme_only && ((only_install_count += 1))
 $rhun_theme_only && ((only_install_count += 1))
@@ -781,6 +799,20 @@ if ! $dry_run && { $network_only || { ((only_install_count == 0)) && has_module 
         printf 'A running Hyprland session is required to apply this overlay. Reboot after installing official HyDE, log in to HyDE, and rerun from its terminal. For file-only installation omit apply with --only packages,cursor,config,themes,system.\n' >&2
         exit 1
     fi
+fi
+
+if $palette_only; then
+    python "$repo_dir/tools/sync-themes.py"
+    python "$repo_dir/tests/theme-contract.py"
+    for theme in "LAGC Tech Dark" "LAGC Tech Light" "LAGC Calm Dark" "LAGC Calm Light"; do
+        for file in theme.dcol kitty.theme waybar.theme rofi.theme; do
+            relative=".config/hyde/themes/$theme/$file"
+            install_dot "$repo_dir/dotfiles/$relative" "$HOME/$relative"
+        done
+    done
+    install_dot "$repo_dir/dotfiles/.local/bin/my-hyde-rofi-selection" "$HOME/.local/bin/my-hyde-rofi-selection" 0755
+    printf 'Palette files installed. Reselect the current theme to apply. Backup: %s\n' "$backup_dir"
+    exit 0
 fi
 
 if $vscodium_theme_only; then
@@ -960,7 +992,7 @@ trap 'rm -rf -- "$work_dir"; [[ -n ${SUDO_KEEPALIVE_PID:-} ]] && kill "$SUDO_KEE
 config_tmp="$work_dir/config.toml"
 sed "s|@HOME@|$HOME|g" "$repo_dir/dotfiles/.config/hyde/config.toml.in" > "$config_tmp"
 
-export -f run backup_target install_dot install_tree backup_cursor_state \
+export -f run backup_cursor_watcher backup_target install_dot install_tree backup_cursor_state \
     install_theme_files link_theme_wallpaper install_tech_wallpaper \
     generate_calm_wallpaper remove_target install_qt_menu \
     install_vscodium_theme has_module require_config_packages step_packages step_cursor \

@@ -107,8 +107,6 @@ if grep -Eq '^(#|//)' "$rofi_override"; then
     printf 'Rofi templates must not add standalone comments to generated Rasi.\n' >&2
     exit 1
 fi
-grep -Fq 'select-bg:          #17D7E8FF;' "$rofi_callback"
-grep -Fq 'select-fg:          #061B2BFF;' "$rofi_callback"
 bash -n "$rofi_callback"
 
 if find "$repo_dir/dotfiles/.config/hyde/themes" -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) -print -quit | grep -q .; then
@@ -569,6 +567,8 @@ bash -n "$vscodium_follow_script"
 grep -Fq 'install_dot "$repo_dir/dotfiles/.config/hyde/wallbash/scripts/my-hyde-vscodium-theme.sh"' "$repo_dir/install.sh"
 
 python "$repo_dir/tests/qt-menu.py"
+python "$repo_dir/tools/sync-themes.py"
+python "$repo_dir/tests/theme-sync.py"
 python "$repo_dir/tests/theme-contract.py"
 python "$repo_dir/tests/hooks.py"
 bash -n "$repo_dir/tests/live-theme.sh"

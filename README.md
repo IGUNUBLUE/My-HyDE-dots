@@ -41,7 +41,7 @@ The visual profile is intentionally solid-first because diffuse blur causes eye 
 - `dotfiles/.config/hypr/hyprland.lua` disables compositor blur and inner glow, keeps `decoration.shadow` plus the LAGC border gradient, and uses `rounding = 10` with `rounding_power = 2.4` (squircle).
 - Waybar `bar-bg` and islands render at full opacity, Rofi uses an opaque `main-bg`, and the swaync control center and notification popups are forced to `opacity: 1` from `user-style.css`. Kitty keeps `background_opacity 0.97`.
 - Each `waybar.theme` defines per-theme semantic state colors (`wb-ok-fg`, `wb-info-fg`, `wb-warn-fg`, `wb-crit-fg`) chosen to meet WCAG AA (>= 4.5:1) on `main-bg`; the stock Signal Cyan and Cobalt text accents failed that bar on the opposite theme.
-- HyDE's shared layer rules enable blur by default, so the user override explicitly disables it for `rofi`, `notifications`, `waybar` and `logout_dialog`. The Waybar layer keeps its 22 px geometry and the same mixed-scale validation requirement.
+- HyDE's shared layer rules enable blur by default, so the user override explicitly disables it for `rofi`, `notifications`, `waybar` and `logout_dialog`. The Waybar layer keeps its 24 px geometry and the same mixed-scale validation requirement.
 - HyDE owns the animation timings. Choose a preset with `SUPER + SHIFT + Y` and scale every preset from `config.toml` with `[hyprland.anim] duration_scale = 0.9` (`0.9` is 10 % faster).
 
 Companion selectors ship with HyDE and are deliberately not tracked here, because they are per-machine state:
@@ -287,7 +287,7 @@ hydectl theme set "LAGC Tech Dark"
 hydectl theme set "LAGC Tech Light"
 ```
 
-Both themes render GTK3/GTK4 apps through the Wallbash-generated `Wallbash-Gtk` theme and use the matching `Tela-circle-blue-light`/`Tela-circle-blue-dark` icons, so app interiors follow the active palette exactly. The palette itself is an eye-comfort refresh of the original neon set: a uniform HSL transform desaturates accents ~28% and clamps extreme lightness while preserving the navy/cyan/cobalt identity. HyDE's standard Wallbash pipeline applies the palette to Swaync and Kvantum; no shared HyDE runtime files are overwritten. A user-owned Wallbash post-render callback keeps the Light theme's Rofi window-switcher selection on the softened cyan accent after the shared opaque-Rofi template runs, without changing Kvantum's highlight and link roles.
+Both themes render GTK3/GTK4 apps through the Wallbash-generated `Wallbash-Gtk` theme and use the matching `Tela-circle-blue-light`/`Tela-circle-blue-dark` icons, so app interiors follow the active palette exactly. The palette itself is an eye-comfort refresh of the original neon set: a uniform HSL transform desaturates accents ~28% and clamps extreme lightness while preserving the navy/cyan/cobalt identity. HyDE's standard Wallbash pipeline applies the palette to Swaync and Kvantum; no shared HyDE runtime files are overwritten. A user-owned Wallbash post-render callback keeps the Light theme's Rofi window-switcher selection on the existing Signal Cyan accent declared in `rofi.theme` after the shared opaque-Rofi template runs, without changing Kvantum's highlight and link roles.
 
 ## LAGC Calm themes
 
@@ -311,6 +311,29 @@ Wallbash rewrites `Wallbash-Gtk`'s css in place, so the theme name never changes
 
 HyDE reloads Waybar with `SIGUSR2` on every switch, and Waybar 0.15 can hang when two reloads overlap: the process stays alive but the bar disappears from every monitor. The `always/waybar-guard.dcol` hook watches the bars for 15 s after each switch and restarts `hyde-Hyprland-bar.service` once if a monitor has been without a bar for 4 s. Rapid switches share one guard, and a Waybar you stopped yourself is left alone.
 
+## Maintaining palettes and fonts
+
+Edit the 44 hexadecimal entries in each LAGC `theme.dcol`. Run
+`python tools/sync-themes.py --write` and review the diff. The generator
+rebuilds the matching RGBA values with Wallbash's alpha placeholder and
+syncs shared background, foreground and selection roles in Kitty, Waybar
+and Rofi. Tech Dark keeps cobalt workspaces and cyan terminal tabs.
+Tech Light's Rofi selection comes from its own `rofi.theme` so it can stay
+cyan independently of the cobalt highlight used by other apps.
+
+The same command propagates the `[desktop.ui]` font family and sizes in
+`config.toml.in` to the document, Qt and notification settings. GTK3 shares
+the family at its own 10 pt size. Waybar keeps Atkinson at 13 px.
+Without `--write` the command checks for drift and leaves all files alone.
+
+On an existing installation, use `./install.sh --palette-only` for palette
+files and the Rofi callback. It skips wallpapers, fonts, packages and editor
+integrations. Reselect the active theme to regenerate live colors. For a
+rollback run `./restore.sh <backup-directory>` and reselect the theme.
+Config installs with live application record the previous cursor watcher's
+enabled and active states when available. Restoring a palette backup leaves
+the watcher and cursor environment alone.
+
 ## Tests
 
 `./check.sh` runs the static and sandboxed suites:
@@ -321,10 +344,11 @@ HyDE reloads Waybar with `SIGUSR2` on every switch, and Waybar 0.15 can hang whe
   wallpapers, custom photo rendering, offline wallpaper rollback and regular
   or dangling symlink restoration. These checks do not replace a graphical VM
   acceptance test.
-- `tests/theme-contract.py` — every LAGC theme agrees across `hypr.theme` (`$COLOR_SCHEME` vs `dcol_mode`, `$GTK_THEME`, cursor, icons), `theme.dcol`, Kitty, Waybar, Rofi and its rhun theme.
+- `tools/sync-themes.py` checks all 176 hex/RGBA pairs, shared colors and fonts.
+- `tests/theme-contract.py` checks a minimum 4.5:1 contrast for Waybar text and states and Rofi text and selections. It verifies that every LAGC theme agrees across `hypr.theme` (`$COLOR_SCHEME` vs `dcol_mode`, `$GTK_THEME`, cursor, icons), `theme.dcol`, Kitty, Waybar, Rofi and its rhun theme.
 - `tests/hooks.py` — runs the Wallbash hook scripts in a throwaway XDG tree with fake `gsettings`/`fc-match`/`hyprctl`/`systemctl`: GTK refresh on same-mode and mode-flip switches, waiting for `gtk-dark.css`, rhun theme/font following, Herdr app theme following (including the in-app pick sync), the Waybar guard (restart after lost bars, tolerance of normal reload gaps, one restart at most, no action on a stopped Waybar), idempotence and preservation of foreign config keys.
 
-`tests/live-theme.sh` is the end-to-end check for a running session. It cycles the LAGC themes with `hydectl theme set` and asserts gsettings, the portal, GTK3/libadwaita client state, `settings.ini`, xsettingsd, `Wallbash-Gtk`, Kitty, Waybar (colours and a bar on every monitor), Rofi, Qt and rhun, and it keeps Chrome, Brave (GTK mode) and Firefox open with throwaway profiles to verify both page colour scheme and toolbar palette after every switch. It restores the theme that was active before the run. Run it after any change to themes, hooks or the HyDE version:
+`tests/live-theme.sh` is the end-to-end check for a running session. It cycles the LAGC themes with `hydectl theme set` and asserts gsettings, the portal, GTK3/libadwaita client state, `settings.ini`, xsettingsd, `Wallbash-Gtk`, Kitty, Waybar (colours and a bar on every monitor), Rofi, Qt and rhun, and it keeps Chrome, Brave (GTK mode) and Firefox open with throwaway profiles to verify both page colour scheme and toolbar palette after every switch. Keep the browser workspace visible during pixel sampling. The test checks all 44 rendered Wallbash pairs per switch and restores the theme that was active before the run. Run it after any change to themes, hooks or the HyDE version:
 
 ```bash
 tests/live-theme.sh

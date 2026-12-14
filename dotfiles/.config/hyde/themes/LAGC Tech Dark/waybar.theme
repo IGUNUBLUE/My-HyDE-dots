@@ -1,12 +1,12 @@
 $HOME/.config/waybar/theme.css|${scrDir}/wbarconfgen.sh
 /* LAGC Tech Dark: documented HyDE Waybar color contract. */
-@define-color bar-bg rgba(6, 27, 43, 1.0);
+@define-color bar-bg rgba(12, 28, 40, 1.0);
 
 @define-color main-bg #0C1C28;
 @define-color main-fg #DDEEF2;
 
 @define-color wb-act-bg #3B6ADF;
-@define-color wb-act-fg #E2E2E2;
+@define-color wb-act-fg #FFFFFF;
 
 @define-color wb-hvr-bg #34BFCB;
 @define-color wb-hvr-fg #0C1C28;

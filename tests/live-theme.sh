@@ -84,10 +84,14 @@ browser_class() { case $1 in chrome) echo google-chrome ;; brave) echo brave-bro
 sample_browser() { # name -> "TABBAR CONTENT"
     local geo png="$work/$1.png"
     geo=$(hyprctl clients -j | python3 -c '
-import json, sys
+import json, subprocess, sys
+visible = {m["activeWorkspace"]["id"] for m in json.loads(subprocess.check_output(["hyprctl", "monitors", "-j"]))}
 for c in json.load(sys.stdin):
     if c["class"] == sys.argv[1] and "THEMEPROBE" in c["title"]:
+        if c["hidden"] or c["workspace"]["id"] not in visible:
+            print("hidden"); break
         x, y = c["at"]; w, h = c["size"]; print("%d,%d %dx%d" % (x, y, w, h)); break' "$(browser_class "$1")")
+    [[ $geo != hidden ]] || { echo "hidden hidden"; return; }
     [[ -n $geo ]] || { echo "none none"; return; }
     grim -g "$geo" "$png" 2>/dev/null || { echo "none none"; return; }
     local w h
@@ -160,6 +164,34 @@ sys.exit(0 if all(any(l["namespace"] == "waybar" for ls in v["levels"].values() 
     expect "kitty background" "$(awk '$1=="background"{print $2;exit}' "$cfg/kitty/theme.conf" | upper)" "#$base"
     expect "waybar main-bg" "$(grep -oE '@define-color main-bg #[0-9A-Fa-f]{6}' "$cfg/waybar/theme.css" | awk '{print $3}' | upper)" "#$base"
     expect "rofi main-bg" "$(grep -oE 'main-bg:[[:space:]]+#[0-9A-Fa-f]{6}' "$cfg/rofi/theme.rasi" | head -1 | awk '{print $2}' | upper)" "#$base"
+    if python3 - "$themes_dir/$theme" "$cfg" <<'PYTHON'
+import re
+import sys
+from pathlib import Path
+
+theme, cfg = map(Path, sys.argv[1:])
+source = (theme / "theme.dcol").read_text()
+live = (cfg / "hypr/themes/colors.conf").read_text()
+pairs = re.findall(r'^dcol_(\w+)="([0-9A-F]{6})"$', source, re.M)
+if len(pairs) != 44:
+    sys.exit("Missing palette slots")
+for key, color in pairs:
+    rgb = ",".join(map(str, bytes.fromhex(color)))
+    if not re.search(rf"^\$wallbash_{key} = {color}\b", live, re.M | re.I) or not re.search(
+        rf"^\$wallbash_{key}_rgba = rgba\({rgb},", live, re.M
+    ):
+        sys.exit(f"Wallbash mismatch for {key}: expected {color}, {rgb}")
+for filename, output, pattern in (
+    ("waybar.theme", "waybar/theme.css", r"^@define-color ([\w-]+) (#[0-9a-fA-F]+);"),
+    ("rofi.theme", "rofi/theme.rasi", r"^\s*([\w-]+):\s*(#[0-9a-fA-F]+);"),
+):
+    expected = dict(re.findall(pattern, (theme / filename).read_text(), re.M))
+    actual = dict(re.findall(pattern, (cfg / output).read_text(), re.M))
+    if not expected or not expected.items() <= actual.items():
+        sys.exit(f"{output} changed: {expected.items() - actual.items()}")
+PYTHON
+    then ok "44 Wallbash hex/RGBA pairs and Waybar/Rofi colors"
+    else bad "generated colors differ from $theme"; fi
     expect "qt6ct icons" "$(ini "$cfg/qt6ct/qt6ct.conf" icon_theme)" "$(hvar "$theme" ICON_THEME)"
     # Waybar must still have a bar on every monitor: a reload that hangs keeps
     # the process alive with no layer surface, which looks like a lost bar.
@@ -245,6 +277,7 @@ PY
     want_family=$(expected_family "$theme")
     for b in "${!pids[@]}"; do
         read -r tabbar content < <(sample_browser "$b")
+        if [[ $tabbar == hidden ]]; then bad "$b probe is hidden, keep its workspace visible"; continue; fi
         if [[ $tabbar == none ]]; then bad "$b window not found"; continue; fi
         case $content in FF0000) content=dark ;; 00FF00) content=light ;; *) content="?#$content" ;; esac
         expect "$b page prefers-color-scheme" "$content" "$mode"

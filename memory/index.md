@@ -4,6 +4,7 @@ Read active and monitoring entries relevant to a component before modifying it.
 
 | Status | Scope | Memory | Summary |
 | --- | --- | --- | --- |
+| active | LAGC palettes, fonts, cursor rollback | [Palette consistency](decisions/2026-12-14-palette-consistency.md) | Generate matching RGBA and shared settings, validate contrast, and restore the cursor watcher only from recorded state. |
 | active | Clean installation, packages, session, wallpapers, rollback | [Clean installation lifecycle](decisions/2026-11-26-clean-install-lifecycle.md) | Declare Swaync/XSettings services, refuse live application before mutation without Hyprland, keep every theme selectable without Nextcloud, and restore links and offline wallpapers through the recorded backup. |
 | superseded | NetworkManager, nmrs, nm-applet, Waybar, AUR | [nmrs network GUI](decisions/2026-10-21-nmrs-network-gui.md) | Historical nmrs replacement and failed launcher workaround; replaced by the network menu below. Retain the native app launcher and preserve NetworkManager/profile secrets. |
 | active | Herdr, Radar, Mira, terminal colors | [Herdr/Radar contrast](decisions/2026-10-22-herdr-radar-contrast.md) | Keep native Herdr auto_switch enabled; disable only Radar follow_appearance so mode-specific contrast overrides remain active. Merge declared preferences, never private session state or external plugin code. |

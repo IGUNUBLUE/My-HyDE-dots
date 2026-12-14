@@ -77,6 +77,66 @@ class Lifecycle(unittest.TestCase):
         path = self.root / 'calls'
         return path.read_text() if path.exists() else ''
 
+    def test_palette_round_trip_and_rofi_selection(self):
+        theme = '.config/hyde/themes/LAGC Tech Light'
+        old = self.write(f'{theme}/theme.dcol', 'original')
+        wall = self.write(f'{theme}/wall.set', 'custom wallpaper')
+        result = self.invoke('install.sh', '--palette-only')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(wall.read_text(), 'custom wallpaper')
+        self.assertNotIn('pacman ', self.calls())
+        helper = self.home / '.local/bin/my-hyde-rofi-selection'
+        target = self.write('.config/rofi/theme.rasi', 'select-bg: #000000FF;\nselect-fg: #FFFFFFFF;\n')
+        source = self.home / theme / 'rofi.theme'
+        expected = ''.join(line for line in source.read_text().splitlines(True) if 'select-' in line)
+        subprocess.run([helper], env=dict(self.env, HYDE_THEME='LAGC Tech Light'), check=True)
+        self.assertEqual(target.read_text(), expected)
+        source.write_text(expected + expected)
+        result = subprocess.run([helper], env=dict(self.env, HYDE_THEME='LAGC Tech Light'), capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(target.read_text(), expected)
+        backup = next((self.home / '.local/state/my-hyde-dots/backups').iterdir())
+        result = self.invoke('restore.sh', str(backup))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(old.read_text(), 'original')
+        self.assertEqual(wall.read_text(), 'custom wallpaper')
+        self.assertFalse(helper.exists())
+        self.assertNotIn('gtk3-cursor-fix', self.calls())
+
+    def test_apply_records_cursor_watcher_before_enabling_it(self):
+        self.stub('systemctl', """case "$*" in
+            '--user is-enabled gtk3-cursor-fix.path') echo disabled; exit 1 ;;
+            '--user is-active gtk3-cursor-fix.path') echo inactive; exit 3 ;;
+        esac""")
+        result = self.invoke('install.sh', '--yes', '--skip-packages', '--only', 'config,apply')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        backup = next((self.home / '.local/state/my-hyde-dots/backups').iterdir())
+        self.assertEqual((backup / '.cursor-watcher').read_text(), 'enabled=disabled\nactive=inactive\n')
+        self.assertLess(self.calls().index('is-active gtk3-cursor-fix.path'),
+                        self.calls().index('enable --now gtk3-cursor-fix.path'))
+
+    def test_unrelated_restore_does_not_change_cursor_service(self):
+        backup = self.write('.local/state/my-hyde-dots/backups/test/.created',
+                            '.config/rofi/example.rasi\n').parent
+        result = self.invoke('restore.sh', str(backup))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('gtk3-cursor-fix', self.calls())
+        self.assertNotIn('CURSOR_THEME', self.calls())
+
+    def test_restore_recovers_cursor_watcher_state(self):
+        for enabled, active in (('enabled', 'active'), ('disabled', 'inactive'),
+                                ('disabled', 'active'), ('enabled', 'inactive')):
+            with self.subTest(enabled=enabled, active=active):
+                backup = self.write('.local/state/my-hyde-dots/backups/test/.cursor-watcher',
+                                    f'enabled={enabled}\nactive={active}\n').parent
+                (self.root / 'calls').write_text('')
+                result = self.invoke('restore.sh', str(backup))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f'systemctl --user {enabled[:-1]} gtk3-cursor-fix.path', self.calls())
+                action = 'restart' if active == 'active' else 'stop'
+                self.assertIn(f'systemctl --user {action} gtk3-cursor-fix.path', self.calls())
+                self.assertFalse((self.home / '.cursor-watcher').exists())
+
     def test_packages_install_the_notification_daemon(self):
         (self.root / 'swaync-installed').unlink()
         result = self.invoke('install.sh', '--yes', '--only', 'packages')

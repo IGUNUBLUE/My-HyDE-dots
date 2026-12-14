@@ -90,7 +90,15 @@ remove_path() {
     fi
 }
 
-systemctl --user disable --now gtk3-cursor-fix.path 2>/dev/null || true
+watcher=gtk3-cursor-fix.path
+if [[ -f "$backup/.cursor-watcher" ]]; then
+    watcher_enabled=$(read_setting enabled "$backup/.cursor-watcher")
+    watcher_active=$(read_setting active "$backup/.cursor-watcher")
+    systemctl --user stop "$watcher" 2>/dev/null || true
+    if [[ $watcher_enabled == not-found ]]; then
+        systemctl --user disable "$watcher" 2>/dev/null || true
+    fi
+fi
 
 printf 'Restoring files from %s\n' "$backup"
 if [[ -f "$backup/.created" ]]; then
@@ -125,7 +133,7 @@ while IFS= read -r -d '' source; do
     fi
     cp -a --remove-destination -- "$source" "$target"
 done < <(find "$backup" -path "$backup/.system" -prune -o \( -type f -o -type l \) ! -name .created ! -name .trees \
-    ! -name .cursor-state ! -name .system-created ! -name .network-package-state -print0)
+    ! -name .cursor-watcher ! -name .cursor-state ! -name .system-created ! -name .network-package-state -print0)
 
 # System files outside $HOME (install.sh `system` module). Only the same
 # allowlist install.sh writes may be touched; anything else is refused.
@@ -183,24 +191,43 @@ if [[ -f "$backup/.cursor-state" ]] && command -v gsettings >/dev/null; then
     fi
 fi
 
-cursor_env="$HOME/.config/environment.d/90-cursor-theme.conf"
-if [[ -f "$cursor_env" ]]; then
-    cursor_theme=$(read_setting XCURSOR_THEME "$cursor_env")
-    cursor_size=$(read_setting XCURSOR_SIZE "$cursor_env")
-    hyprcursor_theme=$(read_setting HYPRCURSOR_THEME "$cursor_env")
-    hyprcursor_size=$(read_setting HYPRCURSOR_SIZE "$cursor_env")
-    if [[ -n "$cursor_theme" && "$cursor_size" =~ ^[0-9]+$ ]]; then
-        systemctl --user set-environment "XCURSOR_THEME=$cursor_theme" "XCURSOR_SIZE=$cursor_size" || true
-        dbus-update-activation-environment --systemd "XCURSOR_THEME=$cursor_theme" "XCURSOR_SIZE=$cursor_size" || true
+if [[ -f "$backup/.cursor-watcher" ]]; then
+    systemctl --user daemon-reload
+    if [[ $watcher_enabled != not-found ]]; then
+        case "$watcher_enabled" in
+            enabled) systemctl --user enable "$watcher" ;;
+            disabled) systemctl --user disable "$watcher" ;;
+        esac
+        if [[ $watcher_active == active ]]; then
+            systemctl --user restart "$watcher"
+        fi
     fi
-    if [[ -n "$hyprcursor_theme" && "$hyprcursor_size" =~ ^[0-9]+$ ]]; then
-        systemctl --user set-environment "HYPRCURSOR_THEME=$hyprcursor_theme" "HYPRCURSOR_SIZE=$hyprcursor_size" || true
-        dbus-update-activation-environment --systemd "HYPRCURSOR_THEME=$hyprcursor_theme" "HYPRCURSOR_SIZE=$hyprcursor_size" || true
+fi
+
+restore_cursor_environment() {
+    local cursor_env="$HOME/.config/environment.d/90-cursor-theme.conf"
+    if [[ -f "$cursor_env" ]]; then
+        cursor_theme=$(read_setting XCURSOR_THEME "$cursor_env")
+        cursor_size=$(read_setting XCURSOR_SIZE "$cursor_env")
+        hyprcursor_theme=$(read_setting HYPRCURSOR_THEME "$cursor_env")
+        hyprcursor_size=$(read_setting HYPRCURSOR_SIZE "$cursor_env")
+        if [[ -n "$cursor_theme" && "$cursor_size" =~ ^[0-9]+$ ]]; then
+            systemctl --user set-environment "XCURSOR_THEME=$cursor_theme" "XCURSOR_SIZE=$cursor_size" || true
+            dbus-update-activation-environment --systemd "XCURSOR_THEME=$cursor_theme" "XCURSOR_SIZE=$cursor_size" || true
+        fi
+        if [[ -n "$hyprcursor_theme" && "$hyprcursor_size" =~ ^[0-9]+$ ]]; then
+            systemctl --user set-environment "HYPRCURSOR_THEME=$hyprcursor_theme" "HYPRCURSOR_SIZE=$hyprcursor_size" || true
+            dbus-update-activation-environment --systemd "HYPRCURSOR_THEME=$hyprcursor_theme" "HYPRCURSOR_SIZE=$hyprcursor_size" || true
+        else
+            systemctl --user unset-environment HYPRCURSOR_THEME HYPRCURSOR_SIZE || true
+        fi
     else
-        systemctl --user unset-environment HYPRCURSOR_THEME HYPRCURSOR_SIZE || true
+        systemctl --user unset-environment XCURSOR_THEME XCURSOR_SIZE HYPRCURSOR_THEME HYPRCURSOR_SIZE || true
     fi
-else
-    systemctl --user unset-environment XCURSOR_THEME XCURSOR_SIZE HYPRCURSOR_THEME HYPRCURSOR_SIZE || true
+}
+if [[ -f "$backup/.cursor-state" || -f "$backup/.config/environment.d/90-cursor-theme.conf" ]] ||
+   grep -Fxq '.config/environment.d/90-cursor-theme.conf' "$backup/.created" 2>/dev/null; then
+    restore_cursor_environment
 fi
 if [[ -f "$backup/.network-package-state" ]]; then
     printf 'Removed network frontends (reinstall before using their restored settings):\n'

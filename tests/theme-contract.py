@@ -24,6 +24,20 @@ def check(condition: bool, message: str) -> None:
         FAILURES.append(message)
 
 
+def luminance(color: str) -> float:
+    def linear(channel):
+        x = channel / 255
+        return x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4
+
+    return sum(linear(c) * weight for c, weight in zip(bytes.fromhex(color), (0.2126, 0.7152, 0.0722)))
+
+
+def contrast(theme, label, fg, bg):
+    low, high = sorted((luminance(fg), luminance(bg)))
+    ratio = (high + 0.05) / (low + 0.05)
+    check(ratio >= 4.5, f"{theme}: {label} #{fg} on #{bg} has contrast {ratio:.3f}, expected >= 4.5")
+
+
 def hypr_vars(path: Path) -> dict[str, str]:
     return dict(re.findall(r"^\$([A-Z_]+)\s*=\s*(.*?)\s*$", path.read_text(), re.M))
 
@@ -75,6 +89,15 @@ for name in LAGC:
     rofi = (directory / "rofi.theme").read_text()
     check(re.search(rf"^\s*main-bg:\s+#{base}[0-9A-F]{{2}};$", rofi, re.M | re.I) is not None,
           f"{name}: rofi main-bg must start with dcol_pry1 #{base}")
+
+    colors = dict(re.findall(r"^@define-color ([\w-]+) #([\da-fA-F]{6});$", waybar, re.M))
+    for role in ("main-fg", "wb-ok-fg", "wb-info-fg", "wb-warn-fg", "wb-crit-fg"):
+        contrast(name, role, colors[role], colors["main-bg"])
+    for state in ("act", "hvr"):
+        contrast(name, state, colors[f"wb-{state}-fg"], colors[f"wb-{state}-bg"])
+    menu = dict(re.findall(r"^\s*([\w-]+):\s+#([\da-fA-F]{6})FF;", rofi, re.M))
+    for role in ("main", "select"):
+        contrast(name, f"rofi {role}", menu[role + "-fg"], menu[role + "-bg"])
 
     slug = follow_map.get(name)
     if slug:

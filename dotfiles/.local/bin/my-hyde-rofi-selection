@@ -13,11 +13,24 @@ if [[ $(grep -Ec '^[[:space:]]*select-bg:' "$target") -ne 1 ]] || \
     exit 1
 fi
 
+# Read the two declarations as data. Never source a theme as shell code.
+palette="${XDG_CONFIG_HOME:-$HOME/.config}/hyde/themes/$HYDE_THEME/rofi.theme"
+[[ -f "$palette" ]] || exit 0
+selection() {
+    sed -nE "s/^[[:space:]]*$1:[[:space:]]*(#[[:xdigit:]]{6}FF);$/\\1/p" "$palette"
+}
+bg=$(selection select-bg)
+fg=$(selection select-fg)
+if [[ ! $bg =~ ^#[[:xdigit:]]{6}FF$ || ! $fg =~ ^#[[:xdigit:]]{6}FF$ ]]; then
+    printf 'Invalid Rofi selection colors: %s\n' "$palette" >&2
+    exit 1
+fi
+
 temporary=$(mktemp "${target}.XXXXXX")
 trap 'rm -f -- "$temporary"' EXIT
 sed -E \
-    -e 's|^[[:space:]]*select-bg:.*$|    select-bg:          #17D7E8FF;|' \
-    -e 's|^[[:space:]]*select-fg:.*$|    select-fg:          #061B2BFF;|' \
+    -e "s|^[[:space:]]*select-bg:.*$|    select-bg:          $bg;|" \
+    -e "s|^[[:space:]]*select-fg:.*$|    select-fg:          $fg;|" \
     "$target" >"$temporary"
 chmod --reference="$target" -- "$temporary"
 mv -- "$temporary" "$target"

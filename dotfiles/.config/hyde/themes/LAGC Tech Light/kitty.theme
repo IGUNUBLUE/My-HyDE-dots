@@ -11,12 +11,12 @@ url_color               #3B6ADF
 active_border_color     #3B6ADF
 inactive_border_color   #5E707C
 bell_border_color       #E48458
-active_tab_foreground   #E2E2E2
+active_tab_foreground   #FFFFFF
 active_tab_background   #3B6ADF
 inactive_tab_foreground #435763
 inactive_tab_background #DDEEF2
 tab_bar_background      #BED0D6
-mark1_foreground        #E2E2E2
+mark1_foreground        #FFFFFF
 mark1_background        #3B6ADF
 mark2_foreground        #0C1C28
 mark2_background        #34BFCB
