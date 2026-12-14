@@ -1,0 +1,16 @@
+/* My-HyDE-dots GTK3 spacing */
+/* Match Kvantum's menu insets and 36px minimum scroll thumb length.
+   Leave Wallbash colors, overlay widths and corner radii intact. */
+menu menuitem {
+    padding: 4px 10px;
+}
+menubar > menuitem {
+    padding: 4px 8px;
+}
+scrollbar.vertical slider {
+    min-height: 36px;
+}
+scrollbar.horizontal slider {
+    min-width: 36px;
+}
+/* End My-HyDE-dots GTK3 spacing */

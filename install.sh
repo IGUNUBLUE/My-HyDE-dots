@@ -623,9 +623,22 @@ step_config() {
     install_dot "$repo_dir/dotfiles/.config/waybar/modules/brightness-panel.jsonc" "$HOME/.config/waybar/modules/brightness-panel.jsonc"
     install_dot "$repo_dir/dotfiles/.config/waybar/modules/disk.jsonc" "$HOME/.config/waybar/modules/disk.jsonc"
     install_dot "$repo_dir/dotfiles/.config/waybar/user-style.css" "$HOME/.config/waybar/user-style.css"
+    local gtk_css="$HOME/.config/gtk-3.0/gtk.css"
+    local gtk_source="$repo_dir/dotfiles/.config/gtk-3.0/gtk.css"
+    # Never overwrite an unrelated stylesheet or follow a user symlink.
+    if [[ ! -L "$gtk_css" ]] && { [[ ! -e "$gtk_css" ]] || cmp -s "$gtk_source" "$gtk_css"; }; then
+        install_dot "$gtk_source" "$gtk_css"
+    else
+        printf 'Preserving existing GTK3 user stylesheet.\n'
+    fi
     install_dot "$repo_dir/dotfiles/.config/swaync/user-style.css" "$HOME/.config/swaync/user-style.css"
+    install_dot "$repo_dir/dotfiles/.local/bin/my-hyde-swaync" "$HOME/.local/bin/my-hyde-swaync" 0755
+    install_dot "$repo_dir/dotfiles/.config/systemd/user/swaync.service.d/20-my-hyde.conf" "$HOME/.config/systemd/user/swaync.service.d/20-my-hyde.conf"
+    install_dot "$repo_dir/dotfiles/.config/hyde/wallbash/always/swaync-panel.dcol" "$HOME/.config/hyde/wallbash/always/swaync-panel.dcol"
     install_dot "$repo_dir/dotfiles/.config/wlogout/style_1.css" "$HOME/.config/wlogout/style_1.css"
     install_dot "$repo_dir/dotfiles/.config/rofi/themes/style_3.rasi" "$HOME/.config/rofi/themes/style_3.rasi"
+    install_dot "$repo_dir/dotfiles/.config/rofi/themes/clipboard.rasi" "$HOME/.config/rofi/themes/clipboard.rasi"
+    install_dot "$repo_dir/dotfiles/.config/rofi/themes/selector.rasi" "$HOME/.config/rofi/themes/selector.rasi"
     install_dot "$repo_dir/dotfiles/.config/kitty/kitty.conf" "$HOME/.config/kitty/kitty.conf"
     install_dot "$repo_dir/dotfiles/.config/zsh/user.zsh" "$HOME/.config/zsh/user.zsh"
     install_dot "$repo_dir/dotfiles/.local/bin/hyde-brightness-panel" "$HOME/.local/bin/hyde-brightness-panel" 0755
@@ -725,11 +738,11 @@ step_apply() {
         # bus name. Release it before starting this profile's daemon.
         systemctl --user stop "hyde-${XDG_SESSION_DESKTOP:-Hyprland}-notifications.service" dunst.service 2>/dev/null || true
         pkill -u "$(id -u)" -x dunst 2>/dev/null || true
+        systemctl --user daemon-reload
         systemctl --user add-wants graphical-session.target swaync.service
         # Processes keep a stale fontconfig map until restarted; without this a
         # running swaync renders notification text as tofu after font install.
         systemctl --user restart swaync.service
-        systemctl --user daemon-reload 2>/dev/null || true
         systemctl --user enable --now gtk3-cursor-fix.path 2>/dev/null || true
 
         # GTK4/libadwaita read the interface font from gsettings (theme.switch

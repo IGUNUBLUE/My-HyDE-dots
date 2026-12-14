@@ -7,9 +7,11 @@ window#waybar {
 /* Theme-aware floating islands with quiet depth. */
 window#waybar.top #pill {
     background-color: @main-bg;
-    border: 1px solid alpha(@main-fg, 0.20);
+    /* Inset stroke costs no GTK requisition height during a reload. */
+    border: none;
+    padding: 0 10px;
     border-radius: 12pt;
-    box-shadow: 0 0 8px alpha(#000000, 0.14);
+    box-shadow: inset 0 0 0 1px alpha(@main-fg, 0.20), 0 0 8px alpha(#000000, 0.14);
     margin-top: 0;
     margin-bottom: 0;
     margin-left: 4px;
@@ -81,7 +83,31 @@ window#waybar.top #pill #custom-gpuinfo label {
 
 /* Reserve two CPU digits. Leave room for 100% and alternate formats to grow. */
 window#waybar.top #pill #cpu {
+    min-width: 43px;
+    margin-right: 1px;
+}
+
+/* The 10.0G label measures 50px in Atkinson Next at 13px. */
+window#waybar.top #pill #memory {
+    min-width: 51px;
+    margin-left: 0;
+    margin-right: 1px;
+}
+window#waybar.top #pill #disk {
+    margin-left: 0;
+}
+window#waybar.top #pill #battery,
+window#waybar.top #pill #pulseaudio {
     min-width: 46px;
+}
+
+/* Temperature modules have less built-in space than the native sensors.
+   Add the missing inset on the clickable box, outside the icon/value pair. */
+window#waybar.top #pill #custom-cpuinfo {
+    padding-left: 4px;
+}
+window#waybar.top #pill #custom-gpuinfo {
+    padding-left: 3px;
 }
 
 /* Balance the two adjacent glyphs at the folded edge of the theme drawer. */
@@ -97,24 +123,37 @@ window#waybar.top #pill button:hover {
     background-color: alpha(@wb-hvr-bg, 0.16);
 }
 
-/* Keep the active workspace inset, flat and stable across hover/focus. */
-window#waybar.top #pill #workspaces button.active,
-window#waybar.top #pill #workspaces button.active:hover,
-window#waybar.top #pill #workspaces button.active:focus {
+window#waybar.top #pill button:active {
+    background-color: alpha(@wb-hvr-bg, 0.28);
+}
+
+/* HyDE increases horizontal padding on hover. Keep the hit box invariant
+   when focus or the active desktop changes. */
+window#waybar.top #pill #workspaces button,
+window#waybar.top #pill #workspaces button:hover,
+window#waybar.top #pill #workspaces button:focus {
     border: none;
     border-image: none;
     outline: none;
-    background-color: @wb-act-bg;
     background-image: none;
     animation: none;
-    min-height: 0;
-    margin-top: 1px;
-    margin-bottom: 1px;
-    margin-left: 0.22em;
-    margin-right: 0.22em;
-    padding-left: 0.8em;
-    padding-right: 0.8em;
+    min-width: 24px;
+    margin: 1px 2px;
+    padding: 0;
+    font-feature-settings: "tnum";
     box-shadow: none;
+    transition: background-color 140ms ease-out, color 140ms ease-out;
+}
+
+window#waybar.top #pill #workspaces button:hover {
+    color: @main-fg;
+}
+
+window#waybar.top #pill #workspaces button.active,
+window#waybar.top #pill #workspaces button.active:hover,
+window#waybar.top #pill #workspaces button.active:focus {
+    color: @wb-act-fg;
+    background-color: @wb-act-bg;
 }
 
 #window {
@@ -152,6 +191,11 @@ window#waybar.top #pill #workspaces button.active:focus {
 #privacy-item.screenshare,
 #privacy-item.audio-in {
     color: @wb-act-bg;
+}
+
+tooltip label {
+    padding: 5px 8px;
+    font-feature-settings: "tnum";
 }
 
 tooltip {

@@ -179,6 +179,11 @@ fi
 if [[ -f "$backup/.config/herdr/config.toml" ]] && command -v herdr >/dev/null; then
     herdr server reload-config 2>/dev/null || true
 fi
+panel_dropin=.config/systemd/user/swaync.service.d/20-my-hyde.conf
+if [[ -f "$backup/$panel_dropin" ]] || grep -Fxq "$panel_dropin" "$backup/.created" 2>/dev/null; then
+    systemctl --user daemon-reload
+    systemctl --user try-restart swaync.service
+fi
 hyde-shell waybar --update 2>/dev/null || true
 hyprctl reload >/dev/null 2>&1 || true
 

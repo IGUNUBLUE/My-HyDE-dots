@@ -6,14 +6,31 @@ mainbox {
 }
 listbox {
     children: [ dummy, inputbar, listview, dummy ];
-    spacing: 0.4em;
+    spacing: 0.55em;
 }
 inputbar {
     enabled: true;
-    children: [ entry, case-indicator ];
-    padding: 0.55em 1.2em;
+    children: [ textbox-search, entry, case-indicator, num-filtered-rows ];
+    spacing: 0.8em;
+    padding: 0.65em 1.3em;
     background-color: @main-bg;
     border-radius: 1.5em;
+}
+// Match the icon column and the text baseline of a result row.
+textbox-search {
+    str: "";
+    expand: false;
+    width: 2.6em;
+    horizontal-align: 0.5;
+    vertical-align: 0.5;
+    background-color: transparent;
+    text-color: @main-fg;
+}
+num-filtered-rows {
+    expand: false;
+    vertical-align: 0.5;
+    background-color: transparent;
+    text-color: @main-fg;
 }
 entry {
     background-color: transparent;
@@ -37,6 +54,10 @@ element {
 element-icon {
     size: 2.6em;
     vertical-align: 0.5;
+}
+mode-switcher {
+    padding: 3.2em 1.2em;
+    spacing: 1.4em;
 }
 button {
     horizontal-align: 0.5;

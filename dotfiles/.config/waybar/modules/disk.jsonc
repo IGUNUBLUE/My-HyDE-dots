@@ -10,8 +10,8 @@
             "warning": 80,
             "critical": 90
         },
-        "format": "󰋊  {percentage_used}%",
-        "format-alt": "󰋊  {free}",
+        "format": "󰋊 {percentage_used}%",
+        "format-alt": "󰋊 {free}",
         "rotate": 0,
         "max-length": 12,
         "tooltip": true,

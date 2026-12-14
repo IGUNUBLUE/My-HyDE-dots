@@ -18,7 +18,7 @@ button {
     border-width: 0px;
     background-repeat: no-repeat;
     background-position: center;
-    background-size: 20%;
+    background-size: 1.8em;
     border-radius: 0px;
     /* Dividers between items plus the bar's top/bottom outline use the
      * palette's divider tone (Ice line in the LAGC themes). GTK3 ignores
@@ -32,7 +32,12 @@ button {
                 0 15px 0 rgba(6, 27, 43, 0.05),
                 0 24px 0 rgba(6, 27, 43, 0.03);
     text-shadow: none;
-    animation: gradient_f 20s ease-in infinite;
+    transition: background-color 140ms ease-out, background-size 140ms ease-out;
+}
+
+/* Equalize the label requisitions without changing the outer margins. */
+button label {
+    min-width: 5em;
 }
 
 /* The first button closes the bar's outline on the left. */
@@ -43,46 +48,28 @@ button {
 button:focus {
     color: @wb-hvr-fg;
     background-color: @wb-hvr-bg;
-    background-size: 30%;
+    background-size: 2em;
 }
 
 button:hover {
+    color: @wb-hvr-fg;
     background-color: @wb-hvr-bg;
-    background-size: 40%;
-    border: 1px solid @wallbash_1xa3;
+    background-size: 2em;
     border-radius: ${active_rad}px;
-    animation: gradient_f 20s ease-in infinite;
-    transition: all 0.3s cubic-bezier(.55,0.0,.28,1.682);
 }
 
-button:hover#lock {
-    border-radius: ${active_rad}px;
-    margin : ${hvr}px 0px ${hvr}px ${mgn}px;
+button:active {
+    background-size: 1.8em;
 }
 
-button:hover#logout {
-    border-radius: ${active_rad}px;
-    margin : ${hvr}px 0px ${hvr}px 0px;
-}
-
-button:hover#suspend {
-    border-radius: ${active_rad}px;
-    margin : ${hvr}px 0px ${hvr}px 0px;
-}
-
-button:hover#shutdown {
-    border-radius: ${active_rad}px;
-    margin : ${hvr}px 0px ${hvr}px 0px;
-}
-
-button:hover#hibernate {
-    border-radius: ${active_rad}px;
-    margin : ${hvr}px 0px ${hvr}px 0px;
-}
-
+/* Keep the hit boxes fixed while crossing between adjacent actions. */
+button:hover#lock,
+button:hover#logout,
+button:hover#suspend,
+button:hover#shutdown,
+button:hover#hibernate,
 button:hover#reboot {
     border-radius: ${active_rad}px;
-    margin : ${hvr}px ${mgn}px ${hvr}px 0px;
 }
 
 #lock {

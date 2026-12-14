@@ -144,6 +144,12 @@ if type(preset) == "table" and preset.key == "fast" then
 	hl.curve("user_settle", { type = "bezier", points = { { 0.18, 0.82 }, { 0.24, 1 } } })
 	hl.curve("user_exit", { type = "bezier", points = { { 0.36, 0 }, { 0.68, 0.42 } } })
 	local scale = hyde.config.anim.duration_scale
+	-- Move both desktops together, including on mixed-scale outputs.
+	for _, leaf in ipairs({ "workspacesIn", "workspacesOut" }) do
+		hl.animation({ leaf = leaf, enabled = true, speed = 3.5 * scale, bezier = "user_settle", style = "slide" })
+	end
+	hl.animation({ leaf = "fadePopupsIn", enabled = true, speed = 1.6 * scale, bezier = "user_settle" })
+	hl.animation({ leaf = "fadePopupsOut", enabled = true, speed = 1.4 * scale, bezier = "user_exit" })
 	hl.animation({ leaf = "windowsIn", enabled = true, speed = 3 * scale, bezier = "user_settle", style = "popin 88%" })
 	hl.animation({ leaf = "windowsOut", enabled = true, speed = 2 * scale, bezier = "user_exit", style = "popin 92%" })
 	hl.animation({ leaf = "windowsMove", enabled = true, speed = 3 * scale, bezier = "user_settle" })

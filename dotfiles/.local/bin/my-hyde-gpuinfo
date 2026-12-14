@@ -7,11 +7,29 @@ in the Waybar status JSON. Other arguments (--toggle, --reset, ...) pass
 through to HyDE untouched.
 """
 
+import json
 import re
 import subprocess
 import sys
 
 TEMPERATURE = re.compile(r"(-?\d+\.\d+)(?=°C)")
+
+
+def format_status(output: str) -> str:
+    try:
+        status = json.loads(output)
+    except ValueError:
+        return output
+    if not isinstance(status, dict) or not isinstance(status.get("text"), str):
+        return output
+
+    # Decode first so an escaped degree sign works just like a literal one.
+    for field in ("text", "tooltip"):
+        if isinstance(status.get(field), str):
+            status[field] = TEMPERATURE.sub(lambda m: str(round(float(m[1]))), status[field])
+    # Keep the suspended icon and all of HyDE's status classes.
+    status["text"] = re.sub(r"^[-]\s+(?=-?\d+°C)", "󰢮 \u2009", status["text"])
+    return json.dumps(status, ensure_ascii=False) + "\n"
 
 
 def main() -> int:
@@ -20,7 +38,7 @@ def main() -> int:
     sys.stderr.write(result.stderr)
     output = result.stdout
     if not args:
-        output = TEMPERATURE.sub(lambda match: str(round(float(match.group(1)))), output)
+        output = format_status(output)
     sys.stdout.write(output)
     return result.returncode
 

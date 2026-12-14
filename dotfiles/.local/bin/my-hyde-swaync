@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Launch Swaync with a private copy of HyDE's current widget settings."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+
+def panel(config, backlights):
+    config["fit-to-screen"] = False
+    config["control-center-height"] = 770
+    widget = config.get("widget-config", {}).get("backlight")
+    if not widget or widget.get("subsystem", "backlight") != "backlight":
+        return config
+    devices = [p.parent.name for p in backlights.glob("*/brightness") if p.is_file()]
+    if widget.get("device") not in devices:
+        if len(devices) == 1:
+            widget["device"] = devices[0]
+        elif "widgets" in config:
+            # Never guess which display should receive a brightness change.
+            config["widgets"] = [w for w in config["widgets"] if w != "backlight"]
+    return config
+
+
+def main():
+    refresh = sys.argv[1:] == ["--refresh"]
+    try:
+        target = Path(os.environ["XDG_RUNTIME_DIR"]) / "my-hyde-swaync.json"
+        source = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "swaync/config.json"
+        if refresh and not target.exists():
+            return
+        data = panel(json.loads(source.read_text()), Path("/sys/class/backlight"))
+        text = json.dumps(data, ensure_ascii=False, indent=2)
+        if not target.exists() or text != target.read_text():
+            with tempfile.NamedTemporaryFile("w", dir=target.parent, delete=False) as tmp:
+                tmp.write(text)
+            os.replace(tmp.name, target)
+            if refresh:
+                subprocess.run(["swaync-client", "-R"], check=False, timeout=5)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.TimeoutExpired) as error:
+        print(f"Could not prepare Swaync panel: {error}", file=sys.stderr)
+        if not refresh:
+            os.execlp("swaync", "swaync")
+    if not refresh:
+        os.execlp("swaync", "swaync", "-c", str(target))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,13 @@
+@import "~/.local/share/rofi/themes/selector.rasi"
+
+// Leave column count and preview sizes to the calling HyDE selector.
+listview {
+    spacing: 2em;
+    padding: 3em;
+}
+element {
+    spacing: 0.8em;
+}
+element-text {
+    padding: 0.3em 0.5em;
+}

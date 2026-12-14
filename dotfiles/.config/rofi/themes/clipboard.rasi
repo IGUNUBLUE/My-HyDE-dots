@@ -1,0 +1,25 @@
+@import "~/.local/share/rofi/themes/clipboard.rasi"
+
+// Keep all eleven rows and HyDE's action prompts.
+inputbar {
+    children: [ entry, num-filtered-rows ];
+    padding: 0em 1em;
+    spacing: 0.8em;
+}
+entry {
+    padding: 1.8em 0em;
+    placeholder: " Buscar…";
+    placeholder-color: @main-fg;
+}
+num-filtered-rows {
+    expand: false;
+    vertical-align: 0.5;
+    background-color: transparent;
+    text-color: @main-fg;
+}
+element {
+    padding: 0.45em 0.8em;
+}
+element-text {
+    vertical-align: 0.5;
+}

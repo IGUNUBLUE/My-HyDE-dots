@@ -567,6 +567,7 @@ bash -n "$vscodium_follow_script"
 grep -Fq 'install_dot "$repo_dir/dotfiles/.config/hyde/wallbash/scripts/my-hyde-vscodium-theme.sh"' "$repo_dir/install.sh"
 
 python "$repo_dir/tests/qt-menu.py"
+python "$repo_dir/tests/visual-regression.py"
 python "$repo_dir/tools/sync-themes.py"
 python "$repo_dir/tests/theme-sync.py"
 python "$repo_dir/tests/theme-contract.py"

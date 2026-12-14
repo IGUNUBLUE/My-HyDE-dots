@@ -2,6 +2,7 @@
 """Run the supported lifecycle in an isolated HOME, mocking desktop boundaries."""
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import tempfile
@@ -102,6 +103,41 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(wall.read_text(), 'custom wallpaper')
         self.assertFalse(helper.exists())
         self.assertNotIn('gtk3-cursor-fix', self.calls())
+
+    def test_visual_overrides_round_trip(self):
+        css = self.write('.config/gtk-3.0/gtk.css', '/* personal */')
+        clip = self.write('.config/rofi/themes/clipboard.rasi', '/* original */')
+        panel = self.write('.config/swaync/config.json', '{"widgets":["title"]}')
+        dropin = self.home / '.config/systemd/user/swaync.service.d/20-my-hyde.conf'
+        result = self.invoke('install.sh', '--yes', '--skip-packages', '--only', 'config')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(css.read_text(), '/* personal */')
+        self.assertIn('@import', clip.read_text())
+        self.assertIn('my-hyde-swaync', dropin.read_text())
+        self.assertEqual(panel.read_text(), '{"widgets":["title"]}')
+        backup = next((self.home / '.local/state/my-hyde-dots/backups').iterdir())
+        result = self.invoke('restore.sh', str(backup))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(dropin.exists())
+        self.assertEqual(clip.read_text(), '/* original */')
+        self.assertEqual(css.read_text(), '/* personal */')
+        self.assertIn('try-restart swaync.service', self.calls())
+
+    def test_panel_backlight_selection(self):
+        panel = runpy.run_path(str(REPO / 'dotfiles/.local/bin/my-hyde-swaync'))['panel']
+
+        def render(device):
+            return panel({'widgets': ['volume', 'backlight'],
+                          'widget-config': {'backlight': {'device': device}}},
+                         self.home / 'devices')
+
+        self.assertEqual(render('missing')['widgets'], ['volume'])
+        self.write('devices/a/brightness', '10')
+        self.assertEqual(render('missing')['widget-config']['backlight']['device'], 'a')
+        self.write('devices/b/brightness', '5')
+        self.assertEqual(render('missing')['widgets'], ['volume'])
+        self.assertEqual(render('b')['widget-config']['backlight']['device'], 'b')
+        self.assertIn('backlight', render('b')['widgets'])
 
     def test_apply_records_cursor_watcher_before_enabling_it(self):
         self.stub('systemctl', """case "$*" in

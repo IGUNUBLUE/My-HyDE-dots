@@ -17,6 +17,7 @@
 @define-color noti-bg-hover-opaque @sw-msg-sum-fg;
 
 :root {
+  --notification-icon-size: 48px;
   --text-color: @sw-noti-window-txt;
   --text-color-disabled: @sw-msg-sum-fg;
   --noti-close-bg: @sw-noti-bg-hover;
@@ -89,6 +90,7 @@
 .control-center .widget-volume scale trough,
 .control-center .widget-backlight scale trough {
   background: @sw-msg-sum-fg;
+  min-height: 4px;
 }
 
 .control-center .widget-volume scale highlight,
@@ -99,6 +101,9 @@
 .control-center .widget-volume scale slider,
 .control-center .widget-backlight scale slider {
   background: @sw-cc-bg;
+  min-width: 18px;
+  min-height: 18px;
+  transition: box-shadow 140ms ease-out;
   box-shadow: inset 0 0 0 2px @sw-noti-window-br;
 }
 
@@ -127,7 +132,7 @@
 /* Align header and DND with the card edges. Keep the stock button hit areas. */
 .control-center .widget-title,
 .control-center .widget-dnd {
-  margin: 6px 12px;
+  margin: 4px 14px;
   padding: 6px 8px;
 }
 .control-center .widget-title > label {
@@ -145,18 +150,50 @@
   font-weight: 500;
 }
 .notification-row .notification-background .notification .notification-default-action .notification-content .text-box .body {
-  margin-top: 3px;
+  margin-top: 4px;
+  margin-bottom: 2px;
 }
 .notification-row .notification-background .notification .notification-default-action .notification-content .image {
-  margin-right: 8px;
+  margin: 4px 12px 4px 4px;
 }
 .control-center .widget-volume,
-.control-center .widget-backlight,
+.control-center .widget-backlight {
+  margin: 2px 12px;
+  padding: 3px 4px;
+}
 .control-center .widget-buttons-grid {
-  margin: 4px 12px;
-  padding: 6px 4px;
+  margin: 6px 12px;
+  padding: 8px 4px;
 }
 .control-center .widget-buttons-grid flowboxchild > button,
 .control-center .widget-title > button {
+  transition: background-color 140ms ease-out, box-shadow 120ms ease-out;
+}
+.control-center .widget-buttons-grid flowboxchild > button:active,
+.control-center .widget-title > button:active {
+  box-shadow: inset 0 0 0 1px @sw-noti-window-br;
+}
+
+/* Keep album art, long titles and transport controls inside the card grid. */
+.control-center .widget-mpris .widget-mpris-player {
+  margin: 8px 20px;
+}
+.control-center .widget-mpris .widget-mpris-player .mpris-overlay {
+  padding: 14px 16px;
+}
+.control-center .widget-mpris .mpris-overlay .widget-mpris-title {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+.control-center .widget-mpris .mpris-overlay .widget-mpris-subtitle {
+  font-size: 1rem;
+}
+.control-center .widget-mpris .mpris-overlay button {
+  min-width: 28px;
+  min-height: 28px;
   transition: background-color 140ms ease-out;
+}
+.control-center scrollbar.vertical slider {
+  min-height: 36px;
+  min-width: 4px;
 }
