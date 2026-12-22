@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Layer-shell brightness popup for HyDE."""
+"""Layer-shell brightness popup for HyDE.
+
+--status uses only the Python standard library and caches the external DDC/CI
+display index and reading so Waybar polling never imports GTK3 or probes I2C
+every few seconds.
+"""
 
 import json
 import os
@@ -7,16 +12,6 @@ import re
 import subprocess
 import sys
 import time
-
-# GtkLayerShell requires a native Wayland GDK surface. Keep this local to the popup.
-os.environ["GDK_BACKEND"] = "wayland"
-
-import gi
-
-gi.require_version("Gtk", "3.0")
-gi.require_version("Gdk", "3.0")
-gi.require_version("GtkLayerShell", "0.1")
-from gi.repository import Gdk, GLib, Gtk, GtkLayerShell
 
 THEME_CSS = os.path.join(
     os.environ.get("XDG_CONFIG_HOME", os.path.join(os.path.expanduser("~"), ".config")),
@@ -31,6 +26,8 @@ STATUS_CACHE = os.path.join(
     os.environ.get("XDG_RUNTIME_DIR", f"/tmp/runtime-{os.getuid()}"),
     "hyde-brightness-status.json",
 )
+STATUS_CACHE_TTL = 55.0
+WAYBAR_SIGNAL = 8
 
 
 def run(*args: str) -> str:
@@ -40,6 +37,14 @@ def run(*args: str) -> str:
 
 def ddc_command(*args: str) -> list[str]:
     return ["flock", "-w", "3", DDC_LOCK, "ddcutil", *args]
+
+
+def notify_waybar() -> None:
+    subprocess.Popen(
+        ["pkill", f"-RTMIN+{WAYBAR_SIGNAL}", "-x", "waybar"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
 
 
 def internal_brightness() -> int:
@@ -68,10 +73,7 @@ def external_display() -> int | None:
     return None
 
 
-def external_brightness() -> int | None:
-    display = external_display()
-    if display is None:
-        return None
+def _read_vcp10(display: int) -> int | None:
     output = run(*ddc_command("getvcp", "10", "--display", str(display), "--brief"))
     match = re.search(r"VCP 10 C (\d+) (\d+)", output)
     if not match:
@@ -80,24 +82,41 @@ def external_brightness() -> int | None:
     return round(current * 100 / maximum) if maximum else 0
 
 
-def cached_external_brightness() -> int | None:
+def external_brightness(cached_display: int | None = None) -> tuple[int | None, int | None]:
+    if isinstance(cached_display, int):
+        value = _read_vcp10(cached_display)
+        if value is not None:
+            return value, cached_display
+    display = external_display()
+    if display is None:
+        return None, None
+    return _read_vcp10(display), display
+
+
+def read_status_cache(max_age: float | None = STATUS_CACHE_TTL) -> dict[str, object] | None:
     try:
         with open(STATUS_CACHE, encoding="utf-8") as cache_file:
             cache = json.load(cache_file)
-        if time.time() - float(cache["timestamp"]) <= 60:
-            value = cache.get("external")
-            return int(value) if value is not None else None
+        if not isinstance(cache, dict):
+            return None
+        if max_age is not None and time.time() - float(cache["timestamp"]) > max_age:
+            return None
+        return cache
     except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError):
-        pass
-    return external_brightness()
+        return None
 
 
-def write_status_cache(internal: int, external: int | None) -> None:
+def write_status_cache(internal: int, external: int | None, display: int | None = None) -> None:
     temporary = f"{STATUS_CACHE}.tmp"
     try:
         with open(temporary, "w", encoding="utf-8") as cache_file:
             json.dump(
-                {"internal": internal, "external": external, "timestamp": time.time()},
+                {
+                    "internal": internal,
+                    "external": external,
+                    "display": display,
+                    "timestamp": time.time(),
+                },
                 cache_file,
             )
         os.replace(temporary, STATUS_CACHE)
@@ -177,10 +196,20 @@ scale.pointer-hover slider {{ {slider_hover} }}
 """.encode("utf-8")
 
 
-def status() -> None:
+def status(fresh: bool = False) -> None:
     internal = internal_brightness()
-    external = external_brightness()
-    write_status_cache(internal, external)
+    cache = None if fresh else read_status_cache(STATUS_CACHE_TTL)
+    if cache is not None:
+        raw_external = cache.get("external")
+        external = int(raw_external) if isinstance(raw_external, (int, float)) else None
+        raw_display = cache.get("display")
+        display = int(raw_display) if isinstance(raw_display, int) else None
+    else:
+        stale = read_status_cache(None)
+        prev_display = stale.get("display") if isinstance(stale, dict) else None
+        cached_display = prev_display if isinstance(prev_display, int) else None
+        external, display = external_brightness(cached_display)
+        write_status_cache(internal, external, display)
     external_text = f"{external}%" if external is not None else "Not detected"
     print(
         json.dumps(
@@ -193,180 +222,215 @@ def status() -> None:
     )
 
 
-class BrightnessPopup(Gtk.Window):
-    def __init__(self) -> None:
-        super().__init__(type=Gtk.WindowType.TOPLEVEL)
-        # Let the compositor show through just the four clipped corners.
-        visual = self.get_screen().get_rgba_visual()
-        if visual is not None:
-            self.set_visual(visual)
-        self.set_name("brightness-popup")
-        self.set_title("Display brightness")
-        self.set_decorated(False)
-        self.set_resizable(False)
-        self.set_size_request(390, -1)
+def run_popup() -> None:
+    # GtkLayerShell requires a native Wayland GDK surface. Keep this local to the popup
+    # so --status never pays the GTK3/PyGObject startup cost.
+    os.environ["GDK_BACKEND"] = "wayland"
 
-        GtkLayerShell.init_for_window(self)
-        GtkLayerShell.set_namespace(self, "hyde-brightness-popup")
-        GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
-        try:
-            cursor = json.loads(run("hyprctl", "cursorpos", "-j"))
-            monitor = Gdk.Display.get_default().get_monitor_at_point(
-                int(cursor["x"]), int(cursor["y"])
+    import gi
+
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    gi.require_version("GtkLayerShell", "0.1")
+    from gi.repository import Gdk, GLib, Gtk, GtkLayerShell
+
+    class BrightnessPopup(Gtk.Window):
+        def __init__(self) -> None:
+            super().__init__(type=Gtk.WindowType.TOPLEVEL)
+            # Let the compositor show through just the four clipped corners.
+            visual = self.get_screen().get_rgba_visual()
+            if visual is not None:
+                self.set_visual(visual)
+            self.set_name("brightness-popup")
+            self.set_title("Display brightness")
+            self.set_decorated(False)
+            self.set_resizable(False)
+            self.set_size_request(390, -1)
+
+            GtkLayerShell.init_for_window(self)
+            GtkLayerShell.set_namespace(self, "hyde-brightness-popup")
+            GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
+            try:
+                cursor = json.loads(run("hyprctl", "cursorpos", "-j"))
+                monitor = Gdk.Display.get_default().get_monitor_at_point(
+                    int(cursor["x"]), int(cursor["y"])
+                )
+                if monitor is not None:
+                    GtkLayerShell.set_monitor(self, monitor)
+            except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+                pass
+            GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.TOP, True)
+            GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.RIGHT, True)
+            GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP, 30)
+            GtkLayerShell.set_margin(self, GtkLayerShell.Edge.RIGHT, 10)
+            GtkLayerShell.set_exclusive_zone(self, 0)
+            GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.ON_DEMAND)
+
+            # Hyprland can move focus with the pointer. Closing immediately on
+            # focus-out destroys the popup while the pointer travels from Waybar
+            # to this window, so allow enough time for focus-in to cancel it.
+            self.close_timeout: int | None = None
+            self.connect("focus-out-event", self.schedule_close)
+            self.connect("focus-in-event", self.cancel_scheduled_close)
+            self.connect("key-press-event", self.on_key_press)
+
+            css = Gtk.CssProvider()
+            css.load_from_data(popup_css(theme_colors()))
+            Gtk.StyleContext.add_provider_for_screen(
+                Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
             )
-            if monitor is not None:
-                GtkLayerShell.set_monitor(self, monitor)
-        except (KeyError, TypeError, ValueError, json.JSONDecodeError):
-            pass
-        GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.TOP, True)
-        GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.RIGHT, True)
-        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP, 30)
-        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.RIGHT, 10)
-        GtkLayerShell.set_exclusive_zone(self, 0)
-        GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.ON_DEMAND)
 
-        # Hyprland can move focus with the pointer. Closing immediately on
-        # focus-out destroys the popup while the pointer travels from Waybar
-        # to this window, so allow enough time for focus-in to cancel it.
-        self.close_timeout: int | None = None
-        self.connect("focus-out-event", self.schedule_close)
-        self.connect("focus-in-event", self.cancel_scheduled_close)
-        self.connect("key-press-event", self.on_key_press)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            card.set_name("brightness-card")
+            box.set_border_width(16)
+            card.add(box)
+            self.add(card)
 
-        css = Gtk.CssProvider()
-        css.load_from_data(popup_css(theme_colors()))
-        Gtk.StyleContext.add_provider_for_screen(
-            Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-        )
+            title = Gtk.Label(label="Display brightness", xalign=0)
+            title.set_name("brightness-title")
+            box.pack_start(title, False, False, 0)
 
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        card.set_name("brightness-card")
-        box.set_border_width(16)
-        card.add(box)
-        self.add(card)
+            self.internal_value = internal_brightness()
+            self.internal_scale, self.internal_label = self.add_control(
+                box, "Internal display", self.internal_value
+            )
+            self.internal_timeout: int | None = None
+            self.internal_scale.connect("enter-notify-event", self.slider_entered)
+            self.internal_scale.connect("leave-notify-event", self.slider_left)
+            self.internal_scale.connect("value-changed", self.internal_changed)
 
-        title = Gtk.Label(label="Display brightness", xalign=0)
-        title.set_name("brightness-title")
-        box.pack_start(title, False, False, 0)
+            cache = read_status_cache(60.0)
+            cached_ext = cache.get("external") if isinstance(cache, dict) else None
+            cached_disp = cache.get("display") if isinstance(cache, dict) else None
+            if isinstance(cached_ext, (int, float)) and isinstance(cached_disp, int):
+                external = int(cached_ext)
+                self.external_display_id: int | None = cached_disp
+            else:
+                external, self.external_display_id = external_brightness(
+                    cached_disp if isinstance(cached_disp, int) else None
+                )
+                write_status_cache(self.internal_value, external, self.external_display_id)
+            self.external_value = external
 
-        self.internal_scale, self.internal_label = self.add_control(
-            box, "Internal display", internal_brightness()
-        )
-        self.internal_timeout: int | None = None
-        self.internal_scale.connect("enter-notify-event", self.slider_entered)
-        self.internal_scale.connect("leave-notify-event", self.slider_left)
-        self.internal_scale.connect("value-changed", self.internal_changed)
+            self.external_scale, self.external_label = self.add_control(
+                box, "External display", external if external is not None else 0
+            )
+            if external is None:
+                self.external_scale.set_sensitive(False)
+                self.external_label.set_text("Not detected")
+            else:
+                self.external_scale.connect("enter-notify-event", self.slider_entered)
+                self.external_scale.connect("leave-notify-event", self.slider_left)
+                self.external_scale.connect("value-changed", self.external_changed)
+                self.external_scale.connect("button-release-event", self.apply_external)
 
-        external = cached_external_brightness()
-        self.external_scale, self.external_label = self.add_control(
-            box, "External display", external if external is not None else 0
-        )
-        if external is None:
-            self.external_scale.set_sensitive(False)
-            self.external_label.set_text("Not detected")
-        else:
-            self.external_scale.connect("enter-notify-event", self.slider_entered)
-            self.external_scale.connect("leave-notify-event", self.slider_left)
-            self.external_scale.connect("value-changed", self.external_changed)
-            self.external_scale.connect("button-release-event", self.apply_external)
+        @staticmethod
+        def add_control(box: Gtk.Box, name: str, value: int) -> tuple[Gtk.Scale, Gtk.Label]:
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            row.pack_start(Gtk.Label(label=name, xalign=0), True, True, 0)
+            value_label = Gtk.Label(label=f"{value}%", xalign=1)
+            value_label.set_name("brightness-value")
+            value_label.set_size_request(56, -1)
+            row.pack_end(value_label, False, False, 0)
+            control = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            box.pack_start(control, False, False, 0)
+            control.pack_start(row, False, False, 0)
 
-    @staticmethod
-    def add_control(box: Gtk.Box, name: str, value: int) -> tuple[Gtk.Scale, Gtk.Label]:
-        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        row.pack_start(Gtk.Label(label=name, xalign=0), True, True, 0)
-        value_label = Gtk.Label(label=f"{value}%", xalign=1)
-        value_label.set_name("brightness-value")
-        value_label.set_size_request(56, -1)
-        row.pack_end(value_label, False, False, 0)
-        control = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        box.pack_start(control, False, False, 0)
-        control.pack_start(row, False, False, 0)
+            scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 1, 100, 1)
+            scale.set_draw_value(False)
+            scale.set_value(max(1, min(100, value)))
+            control.pack_start(scale, False, False, 0)
+            return scale, value_label
 
-        scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 1, 100, 1)
-        scale.set_draw_value(False)
-        scale.set_value(max(1, min(100, value)))
-        control.pack_start(scale, False, False, 0)
-        return scale, value_label
-
-    def on_key_press(self, _widget: Gtk.Widget, event: Gdk.EventKey) -> bool:
-        if event.keyval == Gdk.KEY_Escape:
-            self.cancel_scheduled_close()
-            self.close()
-            return True
-        return False
-
-    @staticmethod
-    def slider_entered(scale: Gtk.Scale, _event: Gdk.EventCrossing) -> bool:
-        scale.get_style_context().add_class("pointer-hover")
-        return False
-
-    @staticmethod
-    def slider_left(scale: Gtk.Scale, _event: Gdk.EventCrossing) -> bool:
-        scale.get_style_context().remove_class("pointer-hover")
-        return False
-
-    def schedule_close(self, *_args: object) -> bool:
-        self.cancel_scheduled_close()
-        self.close_timeout = GLib.timeout_add(750, self.close_after_focus_loss)
-        return False
-
-    def cancel_scheduled_close(self, *_args: object) -> bool:
-        if self.close_timeout is not None:
-            GLib.source_remove(self.close_timeout)
-            self.close_timeout = None
-        return False
-
-    def close_after_focus_loss(self) -> bool:
-        self.close_timeout = None
-        self.close()
-        return False
-
-    def internal_changed(self, scale: Gtk.Scale) -> None:
-        value = round(scale.get_value())
-        self.internal_label.set_text(f"{value}%")
-        if self.internal_timeout is not None:
-            GLib.source_remove(self.internal_timeout)
-        self.internal_timeout = GLib.timeout_add(80, self.apply_internal)
-
-    def apply_internal(self) -> bool:
-        self.internal_timeout = None
-        subprocess.Popen(
-            ["brightnessctl", "set", f"{round(self.internal_scale.get_value())}%"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        return False
-
-    def external_changed(self, scale: Gtk.Scale) -> None:
-        self.external_label.set_text(f"{round(scale.get_value())}%")
-
-    def apply_external(self, *_args: object) -> bool:
-        value = round(self.external_scale.get_value())
-        display = external_display()
-        if display is None:
+        def on_key_press(self, _widget: Gtk.Widget, event: Gdk.EventKey) -> bool:
+            if event.keyval == Gdk.KEY_Escape:
+                self.cancel_scheduled_close()
+                self.close()
+                return True
             return False
-        write_status_cache(internal_brightness(), value)
-        subprocess.Popen(
-            ddc_command(
-                "setvcp",
-                "10",
-                str(value),
-                "--display",
-                str(display),
-            ),
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        return False
+
+        @staticmethod
+        def slider_entered(scale: Gtk.Scale, _event: Gdk.EventCrossing) -> bool:
+            scale.get_style_context().add_class("pointer-hover")
+            return False
+
+        @staticmethod
+        def slider_left(scale: Gtk.Scale, _event: Gdk.EventCrossing) -> bool:
+            scale.get_style_context().remove_class("pointer-hover")
+            return False
+
+        def schedule_close(self, *_args: object) -> bool:
+            self.cancel_scheduled_close()
+            self.close_timeout = GLib.timeout_add(750, self.close_after_focus_loss)
+            return False
+
+        def cancel_scheduled_close(self, *_args: object) -> bool:
+            if self.close_timeout is not None:
+                GLib.source_remove(self.close_timeout)
+                self.close_timeout = None
+            return False
+
+        def close_after_focus_loss(self) -> bool:
+            self.close_timeout = None
+            self.close()
+            return False
+
+        def internal_changed(self, scale: Gtk.Scale) -> None:
+            value = round(scale.get_value())
+            self.internal_value = value
+            self.internal_label.set_text(f"{value}%")
+            if self.internal_timeout is not None:
+                GLib.source_remove(self.internal_timeout)
+            self.internal_timeout = GLib.timeout_add(80, self.apply_internal)
+
+        def apply_internal(self) -> bool:
+            self.internal_timeout = None
+            value = round(self.internal_scale.get_value())
+            self.internal_value = value
+            write_status_cache(value, self.external_value, self.external_display_id)
+            subprocess.Popen(
+                ["brightnessctl", "set", f"{value}%"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            notify_waybar()
+            return False
+
+        def external_changed(self, scale: Gtk.Scale) -> None:
+            self.external_label.set_text(f"{round(scale.get_value())}%")
+
+        def apply_external(self, *_args: object) -> bool:
+            value = round(self.external_scale.get_value())
+            display = self.external_display_id if self.external_display_id is not None else external_display()
+            if display is None:
+                return False
+            self.external_display_id = display
+            self.external_value = value
+            write_status_cache(self.internal_value, value, display)
+            subprocess.Popen(
+                ddc_command(
+                    "setvcp",
+                    "10",
+                    str(value),
+                    "--display",
+                    str(display),
+                ),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            notify_waybar()
+            return False
+
+    popup = BrightnessPopup()
+    popup.connect("destroy", Gtk.main_quit)
+    popup.show_all()
+    popup.present()
+    Gtk.main()
 
 
 if __name__ == "__main__":
     if "--status" in sys.argv:
-        status()
+        status(fresh="--fresh" in sys.argv)
     else:
-        popup = BrightnessPopup()
-        popup.connect("destroy", Gtk.main_quit)
-        popup.show_all()
-        popup.present()
-        Gtk.main()
+        run_popup()

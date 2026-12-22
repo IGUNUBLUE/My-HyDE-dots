@@ -71,6 +71,40 @@ hyde.config.start.notifications = ""
 -- XDG autostart is disabled separately in autostart/nm-applet.desktop.
 hyde.config.start.applet_network_manager = ""
 
+-- Derive a theme-tinted shadow from the active Wallbash palette so Calm themes
+-- get warm espresso shadows and Tech themes keep cool midnight depth.
+local function theme_shadows()
+	local colors = package.loaded["lua_state.colors"]
+	if type(colors) ~= "table" then
+		return "rgba(061b2b47)", "rgba(061b2b26)"
+	end
+	local function parse_hex(hex)
+		if type(hex) ~= "string" or not hex:match("^%x%x%x%x%x%x$") then
+			return nil
+		end
+		return tonumber(hex:sub(1, 2), 16), tonumber(hex:sub(3, 4), 16), tonumber(hex:sub(5, 6), 16)
+	end
+	local pr, pg, pb = parse_hex(colors._pry1)
+	local tr, tg, tb = parse_hex(colors._txt1)
+	if not pr or not tr then
+		return "rgba(061b2b47)", "rgba(061b2b26)"
+	end
+	local bg_luma = pr * 299 + pg * 587 + pb * 114
+	local fg_luma = tr * 299 + tg * 587 + tb * 114
+	local is_dark = bg_luma < fg_luma
+	local sr, sg, sb = is_dark and pr or tr, is_dark and pg or tg, is_dark and pb or tb
+	-- Deepen the theme's darkest ink tone so shadows stay crisp, never muddy.
+	local r = math.floor(sr * 0.55)
+	local g = math.floor(sg * 0.55)
+	local b = math.floor(sb * 0.55)
+	local active_alpha = is_dark and "66" or "38"
+	local inactive_alpha = is_dark and "36" or "1c"
+	return string.format("rgba(%02x%02x%02x%s)", r, g, b, active_alpha),
+		string.format("rgba(%02x%02x%02x%s)", r, g, b, inactive_alpha)
+end
+
+local shadow_color, shadow_color_inactive = theme_shadows()
+
 -- Solid-first spacing and depth: keep windows opaque and every user-owned
 -- surface fully solid; only Kitty retains a small transparency. Blur is
 -- intentionally disabled because the diffuse backdrop is uncomfortable to use.
@@ -81,6 +115,12 @@ hl.config({
 	},
 	input = {
 		kb_layout = "es,latam",
+	},
+	render = {
+		-- Bypass compositor for fullscreen video/games and use lower-latency
+		-- frame scheduling on 144 Hz panels.
+		direct_scanout = 2,
+		new_render_scheduling = true,
 	},
 	general = {
 		border_size = 2,
@@ -108,8 +148,8 @@ hl.config({
 			range = 16,
 			render_power = 3,
 			offset = { 0, 4 },
-			color = "rgba(061b2b47)",
-			color_inactive = "rgba(061b2b26)",
+			color = shadow_color,
+			color_inactive = shadow_color_inactive,
 		},
 		glow = {
 			enabled = false,
@@ -127,10 +167,26 @@ hl.unbind("ALT + P")
 hl.layer_rule({
 	name = "user_solid_layer_surfaces",
 	match = {
-		namespace = "^(rofi|notifications|swaync-(notification-window|control-center)|logout_dialog|waybar)$",
+		namespace = "^(rofi|notifications|swaync-(notification-window|control-center)|logout_dialog|waybar|hyde-brightness-popup)$",
 	},
 	blur = false,
 	blur_popups = false,
+})
+
+hl.layer_rule({
+	name = "user_swaync_panel_motion",
+	match = {
+		namespace = "^swaync-control-center$",
+	},
+	animation = "slide right",
+})
+
+hl.layer_rule({
+	name = "user_overlay_popin_motion",
+	match = {
+		namespace = "^(rofi|hyde-brightness-popup)$",
+	},
+	animation = "popin 95%",
 })
 
 hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("hyprctl switchxkblayout all next"), {
@@ -148,6 +204,10 @@ if type(preset) == "table" and preset.key == "fast" then
 	for _, leaf in ipairs({ "workspacesIn", "workspacesOut" }) do
 		hl.animation({ leaf = leaf, enabled = true, speed = 3.5 * scale, bezier = "user_settle", style = "slide" })
 	end
+	hl.animation({ leaf = "layersIn", enabled = true, speed = 1.8 * scale, bezier = "user_settle", style = "fade" })
+	hl.animation({ leaf = "layersOut", enabled = true, speed = 1.4 * scale, bezier = "user_exit", style = "fade" })
+	hl.animation({ leaf = "fadeLayersIn", enabled = true, speed = 1.8 * scale, bezier = "user_settle" })
+	hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 1.4 * scale, bezier = "user_exit" })
 	hl.animation({ leaf = "fadePopupsIn", enabled = true, speed = 1.6 * scale, bezier = "user_settle" })
 	hl.animation({ leaf = "fadePopupsOut", enabled = true, speed = 1.4 * scale, bezier = "user_exit" })
 	hl.animation({ leaf = "windowsIn", enabled = true, speed = 3 * scale, bezier = "user_settle", style = "popin 88%" })
@@ -155,28 +215,40 @@ if type(preset) == "table" and preset.key == "fast" then
 	hl.animation({ leaf = "windowsMove", enabled = true, speed = 3 * scale, bezier = "user_settle" })
 end
 
--- Keep the slow border gradient independent of window movement.
-hl.curve("user_linear", { type = "bezier", points = { { 1, 1 }, { 1, 1 } } })
+-- Keep the 45-degree LAGC border gradient static when idle so the compositor
+-- can rest via damage tracking instead of redrawing continuously at 144 Hz.
 hl.animation({
 	leaf = "borderangle",
-	enabled = true,
-	speed = 60,
-	bezier = "user_linear",
-	style = "loop",
+	enabled = false,
 })
 
--- Keep the user-selected readable fonts after theme changes and reloads.
-local function set_interface_font(key, value)
-	if value and value ~= "" then
-		hl.exec_cmd(string.format("gsettings set org.gnome.desktop.interface %s %q", key, tostring(value)))
-	end
+-- Keep the user-selected readable fonts after theme changes and reloads,
+-- spawning a single shell and writing only keys whose value actually changed.
+local function sh_quote(s)
+	return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
 end
 
-set_interface_font("font-name", hyde.config.ui.font .. " " .. hyde.config.ui.font_size)
-set_interface_font("document-font-name", hyde.config.ui.document_font .. " " .. hyde.config.ui.document_font_size)
-set_interface_font("monospace-font-name", hyde.config.ui.monospace_font .. " " .. hyde.config.ui.monospace_font_size)
-set_interface_font("font-antialiasing", hyde.config.ui.font_antialiasing)
-set_interface_font("font-hinting", hyde.config.ui.font_hinting)
+local font_sync = {}
+for _, pair in ipairs({
+	{ "font-name", hyde.config.ui.font .. " " .. hyde.config.ui.font_size },
+	{ "document-font-name", hyde.config.ui.document_font .. " " .. hyde.config.ui.document_font_size },
+	{ "monospace-font-name", hyde.config.ui.monospace_font .. " " .. hyde.config.ui.monospace_font_size },
+	{ "font-antialiasing", hyde.config.ui.font_antialiasing },
+	{ "font-hinting", hyde.config.ui.font_hinting },
+}) do
+	local key, value = pair[1], pair[2]
+	if value and value ~= "" then
+		font_sync[#font_sync + 1] = string.format(
+			'v=%s; [ "$(gsettings get org.gnome.desktop.interface %s 2>/dev/null)" = "\'$v\'" ] || gsettings set org.gnome.desktop.interface %s "$v"',
+			sh_quote(value),
+			key,
+			key
+		)
+	end
+end
+if #font_sync > 0 then
+	hl.exec_cmd("sh -c " .. sh_quote(table.concat(font_sync, "; ")))
+end
 
 -- Lid behaviour: closing the lid locks the session and powers off only the
 -- internal panel; the machine keeps running (no suspend, no hibernate). This

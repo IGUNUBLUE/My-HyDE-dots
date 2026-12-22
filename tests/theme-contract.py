@@ -8,6 +8,7 @@ makes browsers pick the wrong variant.
 """
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -101,6 +102,24 @@ for name in LAGC:
 
     slug = follow_map.get(name)
     if slug:
+        t3 = json.loads((ROOT / "dotfiles/.t3/userdata/themes" / f"{slug}.json").read_text())
+        check(t3["name"] == name and t3["appearance"] == mode, f"{name}: incorrect T3 variant")
+        roles = {**t3["colors"], "canvas": t3["canvas"], "accent": t3["accent"]}
+        for foreground, backgrounds in {
+            "text": ("canvas", "surface", "surfaceRaised"),
+            "textMuted": ("canvas", "surface"),
+            "accentForeground": ("accent",),
+            "messageForeground": ("messageSurface",),
+            "codeForeground": ("codeBackground",),
+            "sidebarForeground": ("sidebar", "sidebarRowHover", "sidebarRowActive", "sidebarRowSelected"),
+            "sidebarMutedForeground": ("sidebar", "sidebarRowHover", "sidebarRowActive", "sidebarRowSelected"),
+            "terminalForeground": ("terminalBackground", "terminalSelection"),
+            "searchMatchForeground": ("searchMatchBackground",),
+            "searchMatchActiveForeground": ("searchMatchActiveBackground",),
+        }.items():
+            for background in backgrounds:
+                contrast(name, f"T3 {foreground}/{background}", roles[foreground][1:], roles[background][1:])
+
         rhun = rhun_theme(slug)
         check(rhun.get("name") == name, f"{name}: rhun theme {slug} is named {rhun.get('name')!r}")
         check(rhun.get("kind") == mode, f"{name}: rhun theme kind {rhun.get('kind')!r} must match dcol_mode {mode!r}")
@@ -109,4 +128,4 @@ if FAILURES:
     for failure in FAILURES:
         print("FAIL:", failure)
     raise SystemExit(1)
-print(f"Theme contract: {len(LAGC)} LAGC themes consistent across hypr/dcol/kitty/waybar/rofi/rhun.")
+print(f"Theme contract: {len(LAGC)} LAGC themes consistent across hypr/dcol/kitty/waybar/rofi/rhun/T3.")

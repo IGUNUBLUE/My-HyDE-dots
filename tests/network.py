@@ -50,6 +50,31 @@ class NetworkMigration(unittest.TestCase):
         self.assertEqual(offline['class'], ['disconnected', 'vpn'])
         self.assertIn(module.VPN_ICON, offline['text'])
 
+    def test_watcher_deduplicates_identical_lines(self):
+        sys.dont_write_bytecode = True
+        loader = importlib.machinery.SourceFileLoader('network_status_watch', str(REPO / 'dotfiles/.local/bin/my-hyde-network-status'))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        watcher = module.StatusWatcher()
+        written = []
+        orig_stdout = sys.stdout
+
+        class Capture:
+            def write(self, data):
+                written.append(data)
+            def flush(self):
+                pass
+
+        sys.stdout = Capture()
+        try:
+            watcher.write_line('{"text":"ok"}')
+            watcher.write_line('{"text":"ok"}')
+            watcher.write_line('{"text":"changed"}')
+        finally:
+            sys.stdout = orig_stdout
+        self.assertEqual(written, ['{"text":"ok"}\n', '{"text":"changed"}\n'])
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

@@ -2,7 +2,8 @@
     "custom/brightness-panel": {
         "exec": "$HOME/.local/bin/hyde-brightness-panel --status",
         "return-type": "json",
-        "interval": 15,
+        "interval": 60,
+        "signal": 8,
         "format": "{}",
         "on-click-right": "$HOME/.local/bin/hyde-brightness-panel",
         "tooltip": true

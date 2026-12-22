@@ -13,19 +13,44 @@ window {
     anchor: center;
     fullscreen: false;
     border: 2px;
-    border-radius: 16px;
-    padding: 18px;
+    border-radius: 10px;
+    padding: 16px;
     children: [mainbox];
 }
 mainbox { children: [inputbar, message, listview]; }
 inputbar {
-    children: [prompt, entry];
+    children: [textbox-search, prompt, entry, num-filtered-rows];
     background-color: @main-ex;
     border-radius: 8px;
-    padding: 12px;
+    padding: 10px 12px;
+    spacing: 10px;
 }
-prompt { background-color: transparent; }
-entry { background-color: transparent; placeholder: "Buscar red…"; }
+textbox-search {
+    str: "";
+    expand: false;
+    horizontal-align: 0.5;
+    vertical-align: 0.5;
+    background-color: transparent;
+    text-color: @main-fg;
+}
+prompt {
+    background-color: transparent;
+    text-color: @main-fg;
+    vertical-align: 0.5;
+}
+entry {
+    background-color: transparent;
+    text-color: @main-fg;
+    placeholder: " Buscar red…";
+    placeholder-color: @main-fg;
+    vertical-align: 0.5;
+}
+num-filtered-rows {
+    expand: false;
+    vertical-align: 0.5;
+    background-color: transparent;
+    text-color: @main-fg;
+}
 message { padding: 6px; }
 textbox { background-color: transparent; }
 listview {
@@ -34,14 +59,15 @@ listview {
     fixed-height: false;
     scrollbar: true;
     cycle: false;
+    spacing: 2px;
 }
-element { children: [element-text]; padding: 10px; border-radius: 8px; }
-element-text { background-color: transparent; text-color: inherit; }
+element { children: [element-text]; padding: 9px 12px; border-radius: 8px; }
+element-text { background-color: transparent; text-color: inherit; vertical-align: 0.5; }
 element normal.normal { background-color: @main-bg; text-color: @main-fg; }
 element alternate.normal { background-color: @main-ex; text-color: @main-fg; }
 element normal.active, element alternate.active {
     background-color: @main-ex; text-color: @main-fg;
-    border: 0px 0px 0px 3px; border-color: @select-bg;
+    border: 1px; border-color: @select-bg;
 }
 element selected.normal, element selected.active, element selected.urgent {
     background-color: @select-bg; text-color: @select-fg;

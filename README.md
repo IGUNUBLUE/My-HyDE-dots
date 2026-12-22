@@ -10,7 +10,7 @@ Durable operational decisions and incident mitigations live in [`memory/index.md
 
 ## Included
 
-- Hyprland monitor layout, Spanish (Spain) and Latin American keyboard layouts (switch with `Super+Space`), and a fully solid visual layer: opaque windows and surfaces, 10 px squircle corners, palette-driven shadows, a looping border gradient, and WCAG AA state colors defined per theme.
+- Hyprland monitor layout, Spanish (Spain) and Latin American keyboard layouts (switch with `Super+Space`), and a fully solid visual layer: opaque windows and surfaces, 10 px squircle corners, theme-tinted shadows, a static 45° LAGC border gradient (no idle 144 Hz loop), fullscreen direct scanout + low-latency render scheduling, cohesive layer animations, and WCAG AA state colors defined per theme.
 - UI font pairing: `Inter` Medium (official `inter-font` package) drives GTK/Qt/documents/menus, while `Atkinson Hyperlegible Next` SemiBold stays on the Waybar, with a sharp LCD fontconfig baseline (`hintslight` + `rgba=rgb` + `lcddefault`). The installer fetches the static Next weights from the upstream `googlefonts` repo for the bar; the packaged classic `ttf-atkinson-hyperlegible` stays as the offline fallback family.
 - User-owned fontconfig baseline at `~/.config/fontconfig/fonts.conf`, installed and snapshotted by this overlay.
 - Icon-bearing Qt menus with persistent Kvantum spacing across theme switches.
@@ -38,11 +38,11 @@ Durable operational decisions and incident mitigations live in [`memory/index.md
 
 The visual profile is intentionally solid-first because diffuse blur causes eye strain. Windows and every user-owned surface remain fully opaque; shadows and borders preserve depth, and Kitty is the only surface that keeps a small transparency.
 
-- `dotfiles/.config/hypr/hyprland.lua` disables compositor blur and inner glow, keeps `decoration.shadow` plus the LAGC border gradient, and uses `rounding = 10` with `rounding_power = 2.4` (squircle).
+- `dotfiles/.config/hypr/hyprland.lua` disables compositor blur and inner glow, keeps `decoration.shadow` tinted from the active theme palette (warm on Calm, midnight on Tech), uses a static 45° border gradient (`borderangle` disabled so the compositor rests at idle instead of redrawing continuously), enables `render.direct_scanout = 2` and `render.new_render_scheduling = true`, and uses `rounding = 10` with `rounding_power = 2.4` (squircle).
 - Waybar `bar-bg` and islands render at full opacity, Rofi uses an opaque `main-bg`, and the swaync control center and notification popups are forced to `opacity: 1` from `user-style.css`. Kitty keeps `background_opacity 0.97`.
 - Each `waybar.theme` defines per-theme semantic state colors (`wb-ok-fg`, `wb-info-fg`, `wb-warn-fg`, `wb-crit-fg`) chosen to meet WCAG AA (>= 4.5:1) on `main-bg`; the stock Signal Cyan and Cobalt text accents failed that bar on the opposite theme.
 - HyDE's shared layer rules enable blur by default, so the user override explicitly disables it for `rofi`, `notifications`, `waybar` and `logout_dialog`. The Waybar layer keeps its 24 px geometry and the same mixed-scale validation requirement.
-- Choose animations with `SUPER + SHIFT + Y`. Only Fast has custom window, popup and workspace curves and smaller zoom changes (88% on entry and 92% on exit). These timings follow `[hyprland.anim] duration_scale` in `config.toml`. The window shadow has a 16 px range and a 4 px vertical offset.
+- Choose animations with `SUPER + SHIFT + Y`. Only Fast has custom window, layer, popup and workspace curves and smaller zoom changes (88% on entry and 92% on exit); `swaync-control-center` slides from the right while Rofi and the brightness popup use a light `popin 95%`. These timings follow `[hyprland.anim] duration_scale` in `config.toml`. The window shadow has a 16 px range and a 4 px vertical offset.
 - The personal Rofi `themes/style_3.rasi` imports HyDE's installed layout. It keeps the sidebar and seven results, with a visible search field above the list. The clipboard and selector extend their respective upstream layouts. The search icon aligns with the application icons and the count shows when filtering leaves zero results.
 - Waybar uses 10 px horizontal padding on each group, uniform workspace hit boxes and tabular digits for the clock and metrics. Calendar headers inherit the theme foreground and today is underlined. An inset outline avoids adding height to the bar during reloads. Swaync uses 48 px notification icons and separates timestamps from titles by weight and size. Kitty uses 12 pt vertical and 14 pt horizontal padding, with the same 14 pt inset for Powerline tabs.
 
@@ -57,7 +57,7 @@ hyde-shell theme.import --select # gallery themes with GTK, icon and font assets
 
 Notes for later changes:
 
-- The Hyprland wiki documents the `latest git` branch. This machine runs 0.56.2, which has no `decoration.blur.variant` (the `acrylic`, `frost`, `aurora`, `water` liquid-glass variants) and no `decoration.wobble`. Verify any option with `hyprctl getoption` before trusting a snippet.
+- The Hyprland wiki documents the `latest git` branch. This machine runs 0.57.2; verify any option with `hyprctl getoption` before trusting a snippet.
 - With the Lua parser `hyprctl keyword` no longer works (`keyword can't work with non-legacy parsers. Use eval`). Preview a change with `hyprctl eval 'hl.config({...})'` and revert with `hyde-shell -r`.
 
 ## Fresh installation
@@ -481,7 +481,7 @@ If a different internal panel needs another scale, edit the loop in `dotfiles/.c
 - Custom Waybar layouts and modules live under `~/.config/waybar/`.
 - `~/.config/kitty/kitty.conf` is the preserved Kitty override; HyDE remains responsible for `hyde.conf` and `theme.conf`.
 - `~/.config/zsh/user.zsh` is the preserved Zsh customization point.
-- `~/.config/wlogout/style_1.css` is the envsubst template consumed by `logoutlaunch.sh` for the default `WLOGOUT_STYLE=1`. The overlay adds a soft drop shadow to the buttons and paints the focused selection in Signal Cyan through the `wb-hvr-bg`/`wb-hvr-fg` tokens imported from `waybar/theme.css`, keeping it theme-relative. HyDE continues to own `layout_*`, `icons/` and the launcher script.
+- `~/.config/wlogout/style_1.css` is the envsubst template consumed by `logoutlaunch.sh` for the default `WLOGOUT_STYLE=1`. The grid draws one soft shadow around the row. Icons scale from 20% to 30% on focus and 40% on hover while button bounds stay fixed. Selection uses the theme’s `wb-hvr-bg`/`wb-hvr-fg` colors. HyDE continues to own `layout_*`, `icons/` and the launcher script.
 - `~/.config/swaync/user-style.css` is swaync's preserved user stylesheet, imported after the generated `theme.css`. The overlay uses it to re-map the hardcoded white `text-color`/`--text-color` onto the active theme's own notification text color, keeping notification popups and the control center readable on light themes. HyDE continues to own `style.css`, `theme.css` and `config.json`.
 - A user drop-in launches Swaync through `my-hyde-swaync`. It reads the installed config at startup and after Wallbash updates, and uses a private copy in the session runtime directory. The panel requests 770 logical pixels. An existing valid backlight is preferred. A sole detected device is used as fallback. Zero or ambiguous candidates hide that widget. External DDC brightness stays in the Waybar popup. The launcher falls back to stock Swaync if it cannot prepare the copy.
 - The optional GTK3 stylesheet supplies the same menu insets and minimum scroll thumb length as Kvantum. The installer preserves a different existing stylesheet or symlink. GTK4 remains managed by Wallbash.
@@ -499,5 +499,11 @@ The template and callback are recorded in the normal backup manifest. After `./r
 Reference: [HyDE Wallbash templates and post-processing](https://github.com/HyDE-Project/HyDE/blob/master/Configs/.config/hyde/wallbash/README.md).
 
 ### T3 Code
+
+The four T3 themes derive their canvas, accent, sidebar, code and terminal
+colors from the matching VSCodium palettes. Regenerate them with
+`python tools/t3-themes.py --write` after editing those palettes. The theme
+contract checks text contrast for conversation, navigation, search and terminal
+states. CSS outlines code blocks. The composer keeps its native focus and corners.
 
 The themes module installs four LAGC environment themes (Calm and Tech, light and dark) into `~/.t3/userdata/themes/`. To install only these themes, run `./install.sh --t3-theme-only`; the normal backup can be restored with `./restore.sh <backup-directory>`. Restoring files does not undo the T3 environment default; use `~/.t3/bin/t3 theme clear` or set another theme if needed. Choose a theme under Settings → Appearance. The Wallbash hook selects the matching T3 Code theme on a HyDE theme switch; other HyDE themes use Calm in the current light/dark mode. A manual T3 selection lasts until the next Wallbash update. The [T3 Code appearance documentation](https://github.com/pingdotgg/t3code/blob/main/docs/user/appearance.md) explains environment themes and their scope.

@@ -9,6 +9,13 @@ CONFIG = Path(__file__).resolve().parents[1] / "dotfiles/.config"
 
 
 def contracts():
+    logout = (CONFIG / "wlogout/style_1.css").read_text()
+    grid = logout.split("grid {", 1)[1].split("\n}", 1)[0]
+    assert "margin: ${mgn}px" in grid
+    assert "box-shadow: 0 7px 16px" in grid
+    assert logout.count("box-shadow:") == 2 and "box-shadow: none;" in logout
+    assert "background-size: 30%;" in logout.split("button:focus", 1)[1].split("}", 1)[0]
+
     hypr = (CONFIG / "hypr/hyprland.lua").read_text()
     for key, value in {"rounding": 10, "rounding_power": 2.4, "border_size": 2,
                        "gaps_in": 2, "gaps_out": 4}.items():
@@ -18,6 +25,13 @@ def contracts():
     assert layout["height"] == 24
     assert layout["margin-left"] == layout["margin-right"] == 4
     assert layout["custom/cpuinfo"]["format"] == "  {0}"
+    assert layout["battery"]["states"]["warning"] == 30
+    assert layout["battery"]["states"]["critical"] == 20
+    assert layout["custom/gpuinfo"]["interval"] == 10
+    network_mod = json.loads((CONFIG / "waybar/modules/network-connections.jsonc").read_text())["custom/network-status"]
+    assert "interval" not in network_mod
+    brightness_mod = json.loads((CONFIG / "waybar/modules/brightness-panel.jsonc").read_text())["custom/brightness-panel"]
+    assert brightness_mod["interval"] == 60 and brightness_mod["signal"] == 8
     gpu = runpy.run_path(str(CONFIG.parent / ".local/bin/my-hyde-gpuinfo"))["format_status"]
     for symbol in "":
         sample = {"text": symbol + " 58.28°C", "tooltip": symbol + " 58.28°C",
@@ -39,6 +53,9 @@ def contracts():
     rofi = (CONFIG / "rofi/themes/style_3.rasi").read_text()
     assert "num-filtered-rows" in rofi and "textbox-search" in rofi
     assert "size: 2.6em;" in rofi and "width: 2.6em;" in rofi
+    network_rasi = (CONFIG / "rofi/network.rasi").read_text()
+    assert "border-radius: 10px;" in network_rasi
+    assert "textbox-search" in network_rasi and "prompt" in network_rasi and "num-filtered-rows" in network_rasi
     kitty = (CONFIG / "kitty/kitty.conf").read_text()
     inset = re.search(r"^window_padding_width\s+\d+\s+(\d+)$", kitty, re.M)
     margin = re.search(r"^tab_bar_margin_width\s+(\d+)$", kitty, re.M)

@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
-"""Read active NetworkManager links and VPN tunnels without changing connections or secrets."""
+"""Read active NetworkManager links and VPN tunnels without changing connections or secrets.
+
+Runs as a persistent event-driven stream for Waybar by default so link/VPN
+updates arrive immediately without 2-second polling spawns. Pass --once for a
+single JSON snapshot.
+"""
 import html
 import json
+import signal
+import sys
 
 import gi
 
@@ -15,6 +22,7 @@ VPN_ICON = '\U000f0582'
 # NetworkManager connection types that represent a tunnel. Dummy killswitch
 # interfaces and bridges (Docker) are deliberately not listed.
 VPN_TYPES = ('wireguard', 'vpn', 'tun')
+DEBOUNCE_MS = 250
 
 
 def escape(value):
@@ -82,9 +90,10 @@ def active_vpns(client):
     return vpns
 
 
-def status():
+def status(client=None):
     try:
-        client = NM.Client.new(None)
+        if client is None:
+            client = NM.Client.new(None)
         if not client.get_nm_running():
             return {'text': DISCONNECTED_ICON, 'tooltip': 'NetworkManager no está disponible', 'class': 'disconnected'}
         links = []
@@ -96,26 +105,179 @@ def status():
                 continue
             active = device.get_active_connection()
             name = active.get_id() if active else 'Ethernet'
-            signal = 0
+            signal_strength = 0
             if kind == NM.DeviceType.WIFI:
                 ap = device.get_active_access_point()
                 if ap is None:
                     continue
                 ssid = ap.get_ssid()
                 name = NM.utils_ssid_to_utf8(ssid.get_data()) if ssid else 'Red oculta'
-                signal = ap.get_strength()
+                signal_strength = ap.get_strength()
             addresses = []
             for config in (device.get_ip4_config(), device.get_ip6_config()):
                 if config:
                     addresses.extend(f'{a.get_address()}/{a.get_prefix()}' for a in config.get_addresses())
             links.append({'kind': 'wifi' if kind == NM.DeviceType.WIFI else 'ethernet',
                           'name': name or 'Red oculta', 'interface': device.get_iface(),
-                          'signal': signal, 'addresses': addresses})
+                          'signal': signal_strength, 'addresses': addresses})
         primary = client.get_primary_connection()
         return format_status(links, primary.get_id() if primary else '', active_vpns(client))
     except GLib.Error:
         return {'text': DISCONNECTED_ICON, 'tooltip': 'No se pudo consultar NetworkManager', 'class': 'disconnected'}
 
 
+def serialize(payload):
+    return json.dumps(payload, ensure_ascii=False)
+
+
+class StatusWatcher:
+    """Stream deduplicated NetworkManager JSON status updates over stdout."""
+
+    def __init__(self):
+        self.loop = GLib.MainLoop()
+        self.client = None
+        self.last_line = None
+        self.pending_emit = None
+        self.device_handlers = {}
+        self.ap_handlers = {}
+        self.active_handlers = {}
+
+    def write_line(self, line):
+        if line == self.last_line:
+            return
+        self.last_line = line
+        try:
+            sys.stdout.write(line + '\n')
+            sys.stdout.flush()
+        except BrokenPipeError:
+            self.stop()
+
+    def emit_now(self):
+        self.pending_emit = None
+        self.write_line(serialize(status(self.client)))
+        return False
+
+    def schedule_emit(self, *_args):
+        if self.pending_emit is None:
+            self.pending_emit = GLib.timeout_add(DEBOUNCE_MS, self.emit_now)
+
+    def _disconnect_map(self, mapping, keep_keys=()):
+        keep = set(keep_keys)
+        for key in list(mapping):
+            if key in keep:
+                continue
+            obj, handler_ids = mapping.pop(key)
+            for handler_id in handler_ids:
+                try:
+                    obj.disconnect(handler_id)
+                except Exception:
+                    pass
+
+    def sync_aps(self):
+        if self.client is None:
+            return
+        active_aps = {}
+        for device in self.client.get_devices():
+            if device.get_device_type() == NM.DeviceType.WIFI:
+                ap = device.get_active_access_point()
+                if ap is not None:
+                    active_aps[ap.get_path()] = ap
+        self._disconnect_map(self.ap_handlers, active_aps.keys())
+        for path, ap in active_aps.items():
+            if path not in self.ap_handlers:
+                hid = ap.connect('notify::strength', self.schedule_emit)
+                self.ap_handlers[path] = (ap, [hid])
+
+    def sync_active_connections(self):
+        if self.client is None:
+            return
+        actives = {ac.get_path(): ac for ac in self.client.get_active_connections()}
+        self._disconnect_map(self.active_handlers, actives.keys())
+        for path, ac in actives.items():
+            if path in self.active_handlers:
+                continue
+            ids = [ac.connect('state-changed', self.schedule_emit)]
+            if isinstance(ac, NM.VpnConnection):
+                ids.append(ac.connect('vpn-state-changed', self.schedule_emit))
+            self.active_handlers[path] = (ac, ids)
+
+    def attach_device(self, device):
+        kind = device.get_device_type()
+        if kind not in (NM.DeviceType.WIFI, NM.DeviceType.ETHERNET):
+            return
+        path = device.get_path()
+        if path in self.device_handlers:
+            return
+        ids = [
+            device.connect('state-changed', self.on_topology_changed),
+            device.connect('notify::ip4-config', self.schedule_emit),
+            device.connect('notify::ip6-config', self.schedule_emit),
+        ]
+        if kind == NM.DeviceType.WIFI:
+            ids.append(device.connect('notify::active-access-point', self.on_topology_changed))
+        self.device_handlers[path] = (device, ids)
+
+    def detach_device(self, _client, device):
+        path = device.get_path()
+        entry = self.device_handlers.pop(path, None)
+        if entry is not None:
+            obj, ids = entry
+            for handler_id in ids:
+                try:
+                    obj.disconnect(handler_id)
+                except Exception:
+                    pass
+        self.on_topology_changed()
+
+    def on_topology_changed(self, *_args):
+        self.sync_aps()
+        self.sync_active_connections()
+        self.schedule_emit()
+
+    def connect_client(self):
+        try:
+            self.client = NM.Client.new(None)
+        except GLib.Error:
+            self.client = None
+            self.write_line(serialize({
+                'text': DISCONNECTED_ICON,
+                'tooltip': 'No se pudo consultar NetworkManager',
+                'class': 'disconnected',
+            }))
+            return True
+        self.client.connect('notify::nm-running', self.on_topology_changed)
+        self.client.connect('notify::active-connections', self.on_topology_changed)
+        self.client.connect('notify::primary-connection', self.schedule_emit)
+        self.client.connect('device-added', lambda _c, d: (self.attach_device(d), self.on_topology_changed()))
+        self.client.connect('device-removed', self.detach_device)
+        for device in self.client.get_devices():
+            self.attach_device(device)
+        self.sync_aps()
+        self.sync_active_connections()
+        self.emit_now()
+        return False
+
+    def stop(self, *_args):
+        if self.loop.is_running():
+            self.loop.quit()
+        return False
+
+    def run(self):
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, self.stop)
+        if self.connect_client():
+            GLib.timeout_add_seconds(5, self.connect_client)
+        self.loop.run()
+
+
+def main(argv=None):
+    args = sys.argv[1:] if argv is None else argv
+    if '--once' in args:
+        print(serialize(status()))
+        return 0
+    StatusWatcher().run()
+    return 0
+
+
 if __name__ == '__main__':
-    print(json.dumps(status(), ensure_ascii=False))
+    sys.exit(main())

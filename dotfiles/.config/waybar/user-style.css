@@ -188,6 +188,14 @@ window#waybar.top #pill #workspaces button.active:focus {
     color: @wb-crit-fg;
 }
 
+#custom-network-status.vpn {
+    color: @wb-info-fg;
+}
+
+#custom-network-status.disconnected {
+    color: @wb-warn-fg;
+}
+
 #privacy-item.screenshare,
 #privacy-item.audio-in {
     color: @wb-act-bg;
